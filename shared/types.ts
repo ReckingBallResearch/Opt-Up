@@ -98,6 +98,11 @@ export interface Instrument {
   issuerState?: string;
   /** Override: interest exempt from California tax. */
   caExempt?: boolean;
+  /** Manually entered price (bonds/CDs or anything without a quote feed), same units as Txn.price. */
+  manualPrice?: number;
+  manualPriceDate?: ISODate;
+  /** Target portfolio weight (0-1) used by the rebalancer. */
+  targetWeight?: number;
 }
 
 export interface Settings {
