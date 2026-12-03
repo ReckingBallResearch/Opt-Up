@@ -143,6 +143,8 @@ export interface Lot {
   basis: number;
   /** Total wash-sale adjustment included in basis (long) or subtracted from proceeds (short). */
   washAdj: number;
+  /** Part of washAdj a broker would not have applied (cross-account or option replacement). */
+  washAdjOffBroker: number;
   /** Lot has already absorbed a wash-sale loss (can't be a replacement again). */
   isReplacement: boolean;
   /** Share-equivalents of this lot already used as wash-sale replacement (cross-instrument). */
@@ -176,6 +178,8 @@ export interface Realized {
   washDisallowed: number;
   /** Wash-sale disallowance that brokers would not report (cross-account / options replacement). */
   washNotOnBroker1099: number;
+  /** Basis (or short proceeds) adjustment from wash sales a broker would not report (Form 8949 code B). */
+  basisAdjOffBroker: number;
   /** Loss permanently disallowed because the replacement was bought in an IRA. */
   washPermanent: boolean;
   /** Reportable gain/loss = proceeds - costBasis + washDisallowed. */

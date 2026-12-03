@@ -321,6 +321,7 @@ function newLot(ctx: Ctx, t: Txn, symbol: string, side: 'long' | 'short', qty: n
     qty,
     basis,
     washAdj: 0,
+    washAdjOffBroker: 0,
     isReplacement: false,
     washCapacityUsed: 0,
     is1256: !!i.is1256,
@@ -391,6 +392,7 @@ function openLots(ctx: Ctx, t: Txn, accountId: string, symbol: string, side: 'lo
     if (!r.permanent) {
       target.basis += dis;
       target.washAdj += dis;
+      target.washAdjOffBroker += dis;
     }
     target.washCapacityUsed += r.shares;
     target.notes.push(`Wash sale: ${r.permanent ? 'permanently disallowed (IRA)' : `$${dis.toFixed(2)} disallowed loss added to basis`} from ${r.realized.symbol} sold ${r.realized.dateSold}`);
@@ -410,6 +412,7 @@ function applyWashToLot(lot: Lot, r: Reservation, dis: number, acqDate: ISODate)
   if (lot.side === 'long') lot.basis += dis;
   else lot.basis -= dis; // short lot: basis = proceeds; disallowed loss reduces net proceeds
   lot.washAdj += dis;
+  if (!r.event.brokerReportable) lot.washAdjOffBroker += dis;
   if (lot.side === 'long' && r.tackDays > 0) lot.hpStart = addDays(acqDate, -r.tackDays);
   lot.notes.push(`Wash sale: $${dis.toFixed(2)} disallowed loss from ${r.realized.symbol} sold ${r.realized.dateSold} added to basis${lot.side === 'long' && r.tackDays > 0 ? `; holding period tacked ${r.tackDays} days` : ''}`);
 }
@@ -450,7 +453,7 @@ function takeLots(ctx: Ctx, t: Txn, accountId: string, symbol: string, side: 'lo
   const lots = lotsFor(ctx, accountId, symbol);
   const order = selectLots(ctx, t, lots, side, lotMethodFor(ctx, t, accountId, symbol));
   const specific = new Map((t.lots ?? []).map((s) => [s.lotId, s.quantity]));
-  const pieces: { lot: Lot; qty: number; basis: number; washAdj: number }[] = [];
+  const pieces: { lot: Lot; qty: number; basis: number; washAdj: number; off: number }[] = [];
   let need = qty;
   for (const lot of order) {
     if (need <= EPS) break;
@@ -460,10 +463,12 @@ function takeLots(ctx: Ctx, t: Txn, accountId: string, symbol: string, side: 'lo
     const full = Math.abs(q - lot.qty) <= EPS;
     const b = full ? lot.basis : (lot.basis * q) / lot.qty;
     const w = full ? lot.washAdj : (lot.washAdj * q) / lot.qty;
-    const piece = { lot: { ...lot, notes: [...lot.notes] }, qty: full ? lot.qty : q, basis: b, washAdj: w };
+    const off = full ? lot.washAdjOffBroker : (lot.washAdjOffBroker * q) / lot.qty;
+    const piece = { lot: { ...lot, notes: [...lot.notes] }, qty: full ? lot.qty : q, basis: b, washAdj: w, off };
     lot.qty = full ? 0 : lot.qty - q;
     lot.basis -= b;
     lot.washAdj -= w;
+    lot.washAdjOffBroker -= off;
     if (lot.washCapacityUsed > 0) lot.washCapacityUsed = Math.max(0, lot.washCapacityUsed - q * shareEquivalent(inst(ctx, symbol)));
     pieces.push(piece);
     need -= q;
@@ -510,6 +515,7 @@ function closeLots(
       costBasis: cost,
       washDisallowed: 0,
       washNotOnBroker1099: 0,
+      basisAdjOffBroker: p.off,
       washPermanent: false,
       gain: proceeds - cost,
       ordinaryIncome: 0,
@@ -670,6 +676,7 @@ function applyLookBack(ctx: Ctx, lot: Lot, r: Reservation, shares: number) {
     if (!r.permanent) {
       lot.basis += dis;
       lot.washAdj += dis;
+      lot.washAdjOffBroker += dis;
     }
     lot.washCapacityUsed += shares;
     lot.notes.push(`Wash sale: ${r.permanent ? 'permanently disallowed (IRA)' : `$${dis.toFixed(2)} disallowed loss added to basis`} from ${r.realized.symbol} sold ${r.realized.dateSold}`);
@@ -682,10 +689,12 @@ function applyLookBack(ctx: Ctx, lot: Lot, r: Reservation, shares: number) {
     // split: carve out the replacement units into their own lot
     const b = (lot.basis * units) / lot.qty;
     const w = (lot.washAdj * units) / lot.qty;
-    target = { ...lot, id: `${lot.id}.w${lots.length}`, qty: units, basis: b, washAdj: w, notes: [...lot.notes] };
+    const off = (lot.washAdjOffBroker * units) / lot.qty;
+    target = { ...lot, id: `${lot.id}.w${lots.length}`, qty: units, basis: b, washAdj: w, washAdjOffBroker: off, notes: [...lot.notes] };
     lot.qty -= units;
     lot.basis -= b;
     lot.washAdj -= w;
+    lot.washAdjOffBroker -= off;
     lots.splice(lots.indexOf(lot), 0, target);
   }
   applyWashToLot(target, r, dis, target.openDate);
@@ -859,7 +868,7 @@ function mature(ctx: Ctx, t: Txn) {
     const r: Realized = {
       id: nextId(ctx, `${t.id}#r`), accountId: t.accountId, accountType: acct.type, symbol: t.symbol, underlying: t.symbol,
       assetClass: 'bond', description: describeQty(i, p.qty), side: 'long', qty: p.qty, openDate: p.lot.openDate,
-      dateAcquired: p.lot.hpStart, dateSold: t.date, proceeds: par, costBasis: cost, washDisallowed: 0, washNotOnBroker1099: 0,
+      dateAcquired: p.lot.hpStart, dateSold: t.date, proceeds: par, costBasis: cost, washDisallowed: 0, washNotOnBroker1099: 0, basisAdjOffBroker: p.off,
       washPermanent: false, gain: par - cost, ordinaryIncome: ordinary, term: isLongTerm(p.lot.hpStart, t.date) ? 'LT' : 'ST',
       closeType: 'mature', is1256: false, basisReported: acct.basisReported, taxable: acct.type === 'taxable', txnId: t.id, lotId: p.lot.id, notes,
     };
@@ -943,7 +952,7 @@ function markToMarket(ctx: Ctx, year: number, projected?: Record<string, number>
         id: `${lot.id}#mtm${year}`, accountId: lot.accountId, accountType: acct.type, symbol: lot.symbol, underlying: underlyingOf(i),
         assetClass: i.assetClass, description: describeQty(i, lot.qty) + (isProjection ? ' (projected year-end mark)' : ' (year-end mark)'),
         side: lot.side, qty: lot.qty, openDate: lot.openDate, dateAcquired: lot.openDate, dateSold: date, proceeds, costBasis: cost,
-        washDisallowed: 0, washNotOnBroker1099: 0, washPermanent: false, gain: proceeds - cost, ordinaryIncome: 0, term: '1256',
+        washDisallowed: 0, washNotOnBroker1099: 0, basisAdjOffBroker: 0, washPermanent: false, gain: proceeds - cost, ordinaryIncome: 0, term: '1256',
         closeType: 'mtm', is1256: true, basisReported: acct.basisReported, taxable: true, txnId: '', lotId: lot.id,
         notes: [`Marked to market at $${mark} on ${date} (IRC §1256)${isProjection ? ' — projection' : ''}`],
       });
