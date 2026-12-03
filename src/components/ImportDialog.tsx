@@ -38,7 +38,7 @@ export function guessAction(raw: string): Action | 'SKIP' | undefined {
   if (/interest|\bint\b/.test(s)) return 'INTEREST';
   if (/split/.test(s)) return 'SPLIT';
   if (/fee|commission|adr|margin/.test(s)) return 'FEE';
-  if (/journal|transfer in|acats|receive/.test(s)) return 'TRANSFER_IN';
+  if (/transfer in|acats|shares received|security received/.test(s)) return 'TRANSFER_IN';
   if (/deposit|contribution|wire in|ach in|moneylink transfer|funds received/.test(s)) return 'DEPOSIT';
   if (/withdraw|wire out|ach out|disbursement/.test(s)) return 'WITHDRAW';
   if (/^buy|bought|purchase/.test(s)) return 'BUY';

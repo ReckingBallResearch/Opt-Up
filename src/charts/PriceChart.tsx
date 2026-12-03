@@ -173,7 +173,7 @@ export function PriceChart({ symbol, layout, onLayout, trades, basis, height = 5
       const el = paneRefs.current[k];
       if (!el) return;
       const last = k === panes.length - 1;
-      const c = createChart(el, { ...chartTheme, autoSize: true, height: paneHeight, timeScale: { ...chartTheme.timeScale, timeVisible: intraday, visible: last } });
+      const c = createChart(el, { ...chartTheme, layout: { ...chartTheme.layout, attributionLogo: false }, autoSize: true, height: paneHeight, timeScale: { ...chartTheme.timeScale, timeVisible: intraday, visible: last } });
       charts.push(c);
       const L = (vals: number[], color: string) => {
         const s = c.addLineSeries({ color, lineWidth: 1, priceLineVisible: false, lastValueVisible: true });

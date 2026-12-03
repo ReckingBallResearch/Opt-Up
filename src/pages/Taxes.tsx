@@ -111,7 +111,7 @@ function Line({ n, label, v, strong, note }: { n?: string; label: ReactNode; v: 
     <tr style={strong ? { fontWeight: 600 } : undefined}>
       <td className="faint" style={{ width: 54 }}>{n}</td>
       <td>{label}{note && <div className="faint small">{note}</div>}</td>
-      <td className={`num ${v < 0 ? 'neg' : ''}`}>{v < 0 ? `(${usd(-v, 0)})` : usd(v, 0)}</td>
+      <td className={`num ${v < -0.005 ? 'neg' : ''}`}>{v < -0.005 ? `(${usd(-v, 0)})` : usd(Math.abs(v), 0)}</td>
     </tr>
   );
 }

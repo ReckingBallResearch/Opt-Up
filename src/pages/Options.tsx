@@ -46,7 +46,7 @@ function ChainView({ sym, onAdd, legsCount, goBuilder }: { sym: string; onAdd: (
   useEffect(() => { watch([sym]); setExp(''); }, [sym, watch]);
   const base = useAsync(() => api.chain(sym), [sym]);
   const expirations = base.data?.expirations ?? [];
-  const chosen = exp || expirations[0] || '';
+  const chosen = exp || expirations.find((e) => daysBetween(asOf, e) >= 7) || expirations[0] || '';
   const full = useAsync<Chain | null>(() => (chosen ? api.chain(sym, chosen) : Promise.resolve(null)), [sym, chosen]);
   const S = quotes[sym]?.price ?? full.data?.underlyingPrice ?? base.data?.underlyingPrice;
   const r = state!.settings.riskFreeRate ?? 0.04;
@@ -119,12 +119,12 @@ function ChainView({ sym, onAdd, legsCount, goBuilder }: { sym: string; onAdd: (
         <Stat label="ATM implied vol" value={atmIv !== undefined ? pct(atmIv, 1) : '—'} sub="from bid/ask midpoint (Black-Scholes)" />
         <Stat label="Expected move (±1σ)" value={move ? `±${usd(move)}` : '—'} sub={move && S ? `${usd(S - move)} – ${usd(S + move)}` : undefined} />
       </div>
-      <Card title="Option chain" sub={full.data ? `Source: ${full.data.source}${full.data.note ? ` — ${full.data.note}` : ''}. IV and delta are computed here from the bid/ask midpoint with r = ${pct(r, 2)}, no dividends.` : undefined}
+      <Card title="Option chain" sub={full.data ? `Source: ${full.data.source}. IV and delta computed here from the bid/ask midpoint (Black-Scholes, r = ${pct(r, 2)}, no dividends); 0-day expirations give unreliable IV.` : undefined}
         actions={<>
-          <select value={chosen} onChange={(e) => setExp(e.target.value)} aria-label="Expiration">
+          <select value={chosen} onChange={(e) => setExp(e.target.value)} aria-label="Expiration" style={{ minWidth: 190 }}>
             {expirations.map((e) => <option key={e} value={e}>{usDate(e)} ({daysBetween(asOf, e)}d){resolveInstrument(formatOcc({ root: sym, expiration: e, right: 'C', strike: 1 })).is1256 ? ' · 1256' : ''}</option>)}
           </select>
-          <select value={strikes} onChange={(e) => setStrikes(Number(e.target.value))} aria-label="Strikes shown"><option value={10}>±10 strikes</option><option value={20}>±20 strikes</option><option value={50}>±50 strikes</option><option value={1000}>All strikes</option></select>
+          <select value={strikes} onChange={(e) => setStrikes(Number(e.target.value))} aria-label="Strikes shown" style={{ minWidth: 120 }}><option value={10}>±10 strikes</option><option value={20}>±20 strikes</option><option value={50}>±50 strikes</option><option value={1000}>All strikes</option></select>
           {legsCount > 0 && <button className="btn primary sm" onClick={goBuilder}>Analyze {legsCount} leg{legsCount > 1 ? 's' : ''} →</button>}
         </>}>
         {base.error && <Alert level="error">{base.error}</Alert>}
@@ -247,7 +247,7 @@ function Builder({ sym, legs, setLegs }: { sym: string; legs: BLeg[]; setLegs: (
         <button className="btn sm" onClick={() => setLegs((l) => [...l, { id: `l${Math.random()}`, kind: 'stock', qty: 100, entry: S }])}>+ Stock leg</button>
         {legs.length > 0 && <button className="btn sm ghost" onClick={() => setLegs(() => [])}>Clear</button>}
       </div>
-      <div className="grid" style={{ gridTemplateColumns: 'minmax(0, 1.1fr) minmax(0, 2fr)' }}>
+      <div className="col">
         <Card title="Legs">
           {!legs.length ? <div className="empty">Pick a template, load your positions, or click bid/ask in the chain.</div> : (
             <table className="t small">
@@ -268,7 +268,7 @@ function Builder({ sym, legs, setLegs }: { sym: string; legs: BLeg[]; setLegs: (
             </table>
           )}
           <div className="hr" />
-          <div className="form-grid">
+          <div className="form-grid" style={{ gridTemplateColumns: 'repeat(auto-fill, minmax(220px, 1fr))' }}>
             <Field label={`Underlying price${S0 ? ` (live ${usd(S0)})` : ''}`}><NumInput value={Soverride ?? S0} onChange={setSoverride} /></Field>
             <Field label="Default IV %"><NumInput value={Math.round(iv * 1000) / 10} onChange={(v) => setIv((v ?? 30) / 100)} /></Field>
             <Field label={`Evaluate in ${evalDays} days (${usDate(evalDate)})`}><input type="range" min={0} max={Math.max(1, daysBetween(asOf, firstExp))} value={evalDays} onChange={(e) => setEvalDays(Number(e.target.value))} /></Field>
@@ -281,7 +281,7 @@ function Builder({ sym, legs, setLegs }: { sym: string; legs: BLeg[]; setLegs: (
               <Legend items={[{ label: 'At expiration', color: SERIES[0] }, { label: `On ${usDate(evalDate)}`, color: SERIES[1], dash: true }]} />
               <div style={{ height: 300 }}>
                 <ResponsiveContainer>
-                  <LineChart data={analysis.pts} margin={{ top: 10, right: 10, left: 4, bottom: 0 }}>
+                  <LineChart data={analysis.pts} margin={{ top: 24, right: 10, left: 4, bottom: 0 }}>
                     <CartesianGrid {...grid} />
                     <XAxis dataKey="S" type="number" domain={['dataMin', 'dataMax']} {...axis} tickFormatter={(v) => `$${v}`} />
                     <YAxis {...axis} tickFormatter={compactUsd} width={60} />

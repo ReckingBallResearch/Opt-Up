@@ -27,8 +27,8 @@ export function Donut({ data, height = 220, center }: { data: { name: string; va
   const total = rows.reduce((s, d) => s + d.value, 0);
   if (!total) return <div className="empty">No data</div>;
   return (
-    <div style={{ display: 'grid', gridTemplateColumns: `${height}px 1fr`, gap: 12, alignItems: 'center' }}>
-      <div style={{ position: 'relative', height }}>
+    <div style={{ display: 'flex', flexWrap: 'wrap', gap: 12, alignItems: 'center' }}>
+      <div style={{ position: 'relative', height, width: height, flex: `0 0 ${height}px`, margin: '0 auto' }}>
         <ResponsiveContainer>
           <PieChart>
             <Pie data={rows} dataKey="value" nameKey="name" innerRadius="62%" outerRadius="95%" stroke="#191919" strokeWidth={2} isAnimationActive={false}>
@@ -39,7 +39,7 @@ export function Donut({ data, height = 220, center }: { data: { name: string; va
         </ResponsiveContainer>
         {center && <div style={{ position: 'absolute', inset: 0, display: 'flex', alignItems: 'center', justifyContent: 'center', flexDirection: 'column', pointerEvents: 'none', fontSize: 12 }}>{center}</div>}
       </div>
-      <table className="t small">
+      <table className="t small" style={{ flex: '1 1 200px', width: 'auto' }}>
         <tbody>
           {rows.map((d, i) => (
             <tr key={d.name}>

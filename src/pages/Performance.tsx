@@ -106,7 +106,7 @@ export function Performance() {
     { id: 'i', label: 'Net invested', color: SERIES[3], dashed: true, data: analysis.pts.map((p) => ({ time: p.date, value: p.invested })) },
   ] : [], [analysis]);
   const ddSeries = useMemo<TSeries[]>(() => analysis ? [
-    { id: 'dd', label: 'Drawdown', color: '#eb6263', kind: 'area', data: analysis.pts.map((p, i) => ({ time: p.date, value: analysis.dd.series[i] * 100 })) },
+    { id: 'dd', label: 'Drawdown', color: '#eb6263', kind: 'baseline', baseValue: 0, data: analysis.pts.map((p, i) => ({ time: p.date, value: analysis.dd.series[i] * 100 })) },
   ] : [], [analysis]);
 
   // Realized results (tax view)
@@ -175,7 +175,7 @@ export function Performance() {
                 </Card>
                 <Card title="Monthly returns" sub="Time-weighted, by calendar month">
                   <div className="table-wrap">
-                    <table className="t small">
+                    <table className="t small compact">
                       <thead><tr><th>Year</th>{MONTHS.map((m) => <th key={m} className="num">{m}</th>)}<th className="num">Year</th></tr></thead>
                       <tbody>
                         {years.map((y) => {

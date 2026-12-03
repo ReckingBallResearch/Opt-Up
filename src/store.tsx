@@ -60,8 +60,10 @@ export function StoreProvider({ children }: { children: ReactNode }) {
   const symKey = symbols.join(',');
 
   const inflight = useRef(false);
+  const again = useRef(false);
   const refreshQuotes = useCallback(async () => {
-    if (!symKey || inflight.current) return;
+    if (!symKey) return;
+    if (inflight.current) { again.current = true; return; }
     inflight.current = true;
     try {
       const r = await api.quotes(symKey.split(','));
@@ -78,8 +80,11 @@ export function StoreProvider({ children }: { children: ReactNode }) {
       setQuoteErrors({ _: (e as Error).message });
     } finally {
       inflight.current = false;
+      if (again.current) { again.current = false; setTimeout(() => refreshRef.current(), 0); }
     }
   }, [symKey]);
+  const refreshRef = useRef(refreshQuotes);
+  refreshRef.current = refreshQuotes;
 
   useEffect(() => {
     refreshQuotes();

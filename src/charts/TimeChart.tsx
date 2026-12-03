@@ -37,7 +37,7 @@ export function TimeChart({ series, height = 280, valueFormat, percent }: { seri
 
   useEffect(() => {
     if (!ref.current) return;
-    const chart = createChart(ref.current, { ...chartTheme, height, autoSize: true, rightPriceScale: { ...chartTheme.rightPriceScale, mode: percent ? 2 : 0 } });
+    const chart = createChart(ref.current, { ...chartTheme, layout: { ...chartTheme.layout, attributionLogo: false }, height, autoSize: true, rightPriceScale: { ...chartTheme.rightPriceScale, mode: percent ? 2 : 0 } });
     chartRef.current = chart;
     const apis = series.map((s) => {
       const opts = { color: s.color, lineWidth: (s.lineWidth ?? 2) as 1 | 2 | 3 | 4, lineStyle: s.dashed ? LineStyle.Dashed : LineStyle.Solid, priceScaleId: s.scale ?? 'right', priceLineVisible: false, lastValueVisible: true, title: '' };

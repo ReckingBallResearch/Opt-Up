@@ -179,8 +179,9 @@ export function describeInstrument(inst: Instrument): string {
     return `${inst.underlying} ${m}/${d}/${y} ${fmtStrike(inst.strike ?? 0)} ${inst.right === 'C' ? 'Call' : 'Put'}`;
   }
   if (inst.assetClass === 'bond') {
+    if (inst.name) return inst.name;
     const c = inst.couponRate !== undefined ? `${inst.couponRate}% ` : '';
-    return `${inst.name ?? inst.symbol} ${c}${inst.maturity ? 'due ' + inst.maturity : ''}`.trim();
+    return `${inst.symbol} ${c}${inst.maturity ? 'due ' + inst.maturity : ''}`.trim();
   }
   return inst.name ? `${inst.symbol} (${inst.name})` : inst.symbol;
 }

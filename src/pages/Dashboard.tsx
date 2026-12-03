@@ -68,7 +68,7 @@ export function Dashboard() {
   const errors = (ledger?.warnings ?? []).filter((w) => w.level === 'error');
 
   const [yields, setYields] = useState<{ label: string; yield: number; change?: number }[]>([]);
-  useEffect(() => { api.yields().then((y) => setYields(y.filter((x) => isFinite(x.yield)))).catch(() => undefined); }, []);
+  useEffect(() => { api.yields().then((y) => setYields(y.filter((x) => Number.isFinite(x.yield)))).catch(() => undefined); }, []);
 
   const cols: Col<Position>[] = [
     { key: 'sym', label: 'Position', render: (p) => <a onClick={(e) => { e.preventDefault(); navigate('charts', { symbol: p.inst.assetClass === 'option' ? p.inst.underlying ?? p.symbol : p.symbol }); }} href="#">{describeInstrument(p.inst)}</a>, sort: (p) => p.symbol },
@@ -113,7 +113,7 @@ export function Dashboard() {
       </div>
       <div className="grid g3" style={{ marginBottom: 12 }}>
         <Card title="Allocation" actions={<Seg value={alloc} onChange={setAlloc} options={[['class', 'Class'], ['symbol', 'Symbol'], ['sector', 'Sector'], ['account', 'Account']]} />}>
-          <Donut data={allocData} center={<><b style={{ fontSize: 15 }}>{usd(totals.mv + Math.max(0, totals.cash), 0)}</b><span className="faint">total</span></>} />
+          <Donut data={allocData} height={190} center={<><b style={{ fontSize: 15 }}>{usd(totals.mv + Math.max(0, totals.cash), 0)}</b><span className="faint">total</span></>} />
         </Card>
         <Card title={`Realized P&L by month · ${year}`} sub="Taxable accounts, after wash-sale adjustments">
           <div style={{ height: 230 }}>
@@ -141,7 +141,7 @@ export function Dashboard() {
           </div>
         </Card>
       </div>
-      <div className="grid" style={{ gridTemplateColumns: '2fr 1fr' }}>
+      <div className="grid" style={{ gridTemplateColumns: 'minmax(0, 2.3fr) minmax(300px, 1fr)' }}>
         <Card title="Positions" actions={<button className="btn sm" onClick={() => navigate('positions')}>Lots & details →</button>}>
           <DataTable rows={positions} cols={cols} rowKey={(p) => p.key} initialSort={['mv', 'desc']} maxHeight={420} />
         </Card>

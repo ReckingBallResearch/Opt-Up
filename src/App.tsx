@@ -70,6 +70,7 @@ export function App() {
           {lastQuoteAt ? <>Quotes updated {ago(lastQuoteAt)}</> : 'Loading quotes…'}
           {nErr > 0 && <div className="neg">{nErr} symbol{nErr > 1 ? 's' : ''} without a quote</div>}
           <div>Data stays on this computer.</div>
+          <div>Charts by <a href="https://www.tradingview.com/lightweight-charts/" target="_blank" rel="noreferrer">TradingView Lightweight Charts™</a></div>
         </div>
       </nav>
       <main className="main">

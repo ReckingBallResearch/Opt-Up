@@ -201,7 +201,7 @@ app.get('/api/market/probe', wrap(async (req) => {
 // ------------------------------------------------------------------ static (production)
 
 const dist = path.resolve(process.cwd(), 'dist');
-if (process.env.NODE_ENV === 'production' && fs.existsSync(dist)) {
+if ((process.env.NODE_ENV === 'production' || process.argv.includes('--production')) && fs.existsSync(dist)) {
   app.use(express.static(dist));
   app.get(/^\/(?!api\/).*/, (_req, res) => res.sendFile(path.join(dist, 'index.html')));
 }

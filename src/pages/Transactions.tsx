@@ -18,10 +18,18 @@ const TEMPLATE = `date,account,action,symbol,quantity,price,fees,amount,note
 `;
 
 function cashOf(t: Txn, instruments: Record<string, import('../../shared/types').Instrument>): number | undefined {
-  const m = multiplierOf(resolveInstrument(t.symbol, instruments));
+  const i = resolveInstrument(t.symbol, instruments);
+  const m = multiplierOf(i);
+  const ai = t.accruedInterest ?? 0;
   switch (t.action) {
-    case 'BUY': case 'COVER': case 'BTO': case 'BTC': return -(t.quantity * t.price * m + t.fees);
-    case 'SELL': case 'SHORT': case 'STO': case 'STC': return t.quantity * t.price * m - t.fees;
+    case 'BUY': case 'COVER': case 'BTO': case 'BTC': return -(t.quantity * t.price * m + t.fees + ai);
+    case 'SELL': case 'SHORT': case 'STO': case 'STC': return t.quantity * t.price * m - t.fees + ai;
+    case 'MATURE': return t.quantity * m * 100 - t.fees;
+    case 'EXERCISE': case 'ASSIGN': {
+      if (i.assetClass !== 'option' || i.cashSettled || i.strike === undefined) return undefined;
+      const buysStock = (t.action === 'EXERCISE' && i.right === 'C') || (t.action === 'ASSIGN' && i.right === 'P');
+      return (buysStock ? -1 : 1) * i.strike * t.quantity * m - t.fees;
+    }
     case 'DIVIDEND': case 'INTEREST': case 'DEPOSIT': case 'ROC': return t.amount;
     case 'FEE': case 'WITHDRAW': return t.amount !== undefined ? -t.amount : undefined;
     default: return undefined;
@@ -91,12 +99,11 @@ export function Transactions({ params }: { params: URLSearchParams }) {
     { key: 'qty', label: 'Qty', num: true, render: (t) => (t.quantity ? t.quantity.toLocaleString() : ''), sort: (t) => t.quantity },
     { key: 'price', label: 'Price', num: true, render: (t) => (t.price ? t.price.toLocaleString('en-US', { maximumFractionDigits: 4 }) : ''), sort: (t) => t.price },
     { key: 'fees', label: 'Fees', num: true, render: (t) => (t.fees ? usd(t.fees) : ''), sort: (t) => t.fees },
-    { key: 'cash', label: 'Cash', num: true, title: 'Cash effect of the transaction (negative = money out)', render: (t) => { const c = cashOf(t, state!.instruments); return c === undefined ? '' : <span className={c >= 0 ? 'pos' : 'neg'}>{c >= 0 ? '+' : '−'}{usd(Math.abs(c))}</span>; }, sort: (t) => cashOf(t, state!.instruments) ?? 0 },
+    { key: 'cash', label: 'Cash', num: true, title: 'Cash effect of the transaction (negative = money out). Exercise/assignment shows the stock leg at the strike.', render: (t) => { const c = cashOf(t, state!.instruments); return c === undefined ? '' : <span className={c >= 0 ? 'pos' : 'neg'}>{c >= 0 ? '+' : '−'}{usd(Math.abs(c))}</span>; }, sort: (t) => cashOf(t, state!.instruments) ?? 0 },
     { key: 'note', label: 'Note', render: (t) => <span className="small muted" style={{ maxWidth: 220, display: 'inline-block', overflow: 'hidden', textOverflow: 'ellipsis', verticalAlign: 'bottom' }}>{t.note}{t.lots?.length ? ' · specific lots' : ''}</span> },
     { key: 'flag', label: '', render: (t) => (warnByTxn.has(t.id) ? <span className="badge bad" title={warnByTxn.get(t.id)!.join('\n')}>!</span> : null) },
     { key: 'act', label: '', render: (t) => (
       <span className="row" style={{ flexWrap: 'nowrap', gap: 4 }}>
-        <button className="btn ghost sm" onClick={(e) => { e.stopPropagation(); setEdit(t); }}>Edit</button>
         <button className="btn ghost sm" title="Duplicate" onClick={(e) => { e.stopPropagation(); const { id: _id, ...rest } = t; setEdit(rest); }}>⧉</button>
       </span>
     ) },

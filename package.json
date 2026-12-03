@@ -10,10 +10,11 @@
   "scripts": {
     "dev": "concurrently -k -n api,web -c blue,green \"tsx watch server/index.ts\" \"vite\"",
     "build": "tsc --noEmit -p tsconfig.json && vite build",
-    "start": "NODE_ENV=production tsx server/index.ts",
+    "start": "tsx server/index.ts --production",
     "test": "vitest run",
     "typecheck": "tsc --noEmit -p tsconfig.json",
-    "quote-bench": "tsx scripts/quote-benchmark.ts"
+    "quote-bench": "tsx scripts/quote-benchmark.ts",
+    "demo": "vite build && tsx scripts/demo.ts"
   },
   "dependencies": {
     "express": "^4.22.3",

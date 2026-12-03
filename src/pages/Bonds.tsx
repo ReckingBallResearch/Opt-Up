@@ -60,7 +60,7 @@ export function Bonds() {
   }, [coupons, asOf]);
 
   const [yields, setYields] = useState<{ label: string; years: number; yield: number; change?: number }[]>([]);
-  useEffect(() => { api.yields().then((y) => setYields(y.filter((x) => isFinite(x.yield)))).catch(() => undefined); }, []);
+  useEffect(() => { api.yields().then((y) => setYields(y.filter((x) => Number.isFinite(x.yield)))).catch(() => undefined); }, []);
 
   const setPrice = async (p: Position) => {
     const v = prompt(`Current price for ${describeInstrument(p.inst)} as % of par (e.g. 99.125):`, String(p.price ?? p.avgCost.toFixed(3)));
@@ -74,15 +74,15 @@ export function Bonds() {
     { key: 'face', label: 'Face', num: true, render: (r) => usd(r.p.qty, 0), sort: (r) => r.p.qty },
     { key: 'c', label: 'Coupon', num: true, render: (r) => `${num(r.p.inst.couponRate ?? 0, 3)}%`, sort: (r) => r.p.inst.couponRate ?? 0 },
     { key: 'm', label: 'Maturity', render: (r) => (r.p.inst.maturity ? `${usDate(r.p.inst.maturity)}` : '—'), sort: (r) => r.p.inst.maturity ?? '' },
-    { key: 'cost', label: 'Cost (% par)', num: true, render: (r) => num(r.p.avgCost, 3), sort: (r) => r.p.avgCost },
+    { key: 'cost', label: 'Cost', num: true, render: (r) => num(r.p.avgCost, 3), sort: (r) => r.p.avgCost },
     { key: 'px', label: 'Price', num: true, render: (r) => <button className="btn ghost sm" title={r.p.inst.manualPriceDate ? `Manual price from ${usDate(r.p.inst.manualPriceDate)} — click to update` : 'Click to set a manual price'} onClick={() => setPrice(r.p)}>{num(r.px, 3)}{r.p.inst.manualPrice !== undefined ? ' ✎' : ''}</button>, sort: (r) => r.px },
     { key: 'ytm', label: 'YTM', num: true, title: 'Yield to maturity at the current price (T-bills: bond-equivalent yield)', render: (r) => (r.ytm !== undefined ? pct(r.ytm, 3) : '—'), sort: (r) => r.ytm ?? 0 },
-    { key: 'cy', label: 'Curr. yield', num: true, render: (r) => (r.currentYield ? pct(r.currentYield, 2) : '—') },
-    { key: 'dur', label: 'Mod. duration', num: true, render: (r) => (r.dc ? num(r.dc.modified, 2) : '—'), sort: (r) => r.dc?.modified ?? 0 },
+    { key: 'cy', label: 'Cur. yld', num: true, render: (r) => (r.currentYield ? pct(r.currentYield, 2) : '—') },
+    { key: 'dur', label: 'Mod. dur.', num: true, render: (r) => (r.dc ? num(r.dc.modified, 2) : '—'), sort: (r) => r.dc?.modified ?? 0 },
     { key: 'dv', label: 'DV01', num: true, title: 'Dollar value change for a 1 basis-point move in yield', render: (r) => (r.dc ? usd(r.dc.dv01) : '—') },
     { key: 'ai', label: 'Accrued', num: true, render: (r) => (r.ai ? usd(r.ai) : '—') },
     { key: 'mv', label: 'Value', num: true, render: (r) => usd((r.px / 100) * r.p.qty), sort: (r) => r.px * r.p.qty },
-    { key: 'tax', label: 'Interest taxed by', render: (r) => <span className="small">{fedExemptInterest(r.p.inst) ? 'CA only' : ''}{fedExemptInterest(r.p.inst) && caExemptInterest(r.p.inst) ? ' — neither' : ''}{!fedExemptInterest(r.p.inst) && caExemptInterest(r.p.inst) ? 'Federal only' : ''}{!fedExemptInterest(r.p.inst) && !caExemptInterest(r.p.inst) ? 'Federal + CA' : ''}</span> },
+    { key: 'tax', label: 'Taxed by', title: 'Which governments tax the interest', render: (r) => { const f = !fedExemptInterest(r.p.inst); const c = !caExemptInterest(r.p.inst); return <span className="small">{f && c ? 'Fed + CA' : f ? 'Fed only' : c ? 'CA only' : 'Neither'}</span>; } },
   ];
 
   return (
