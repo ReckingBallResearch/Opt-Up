@@ -10,6 +10,8 @@ import { normalizeSymbol } from '../shared/instruments';
 import { isValidDate } from '../shared/dates';
 
 const app = express();
+// Only answer requests addressed to this machine by name, so a web page can't reach the API through DNS rebinding.
+app.use((req, res, next) => (/^(127\.0\.0\.1|localhost|\[::1\])(:\d+)?$/i.test(req.headers.host ?? '') ? next() : res.status(403).end()));
 app.use(express.json({ limit: '50mb' }));
 
 const keys = () => {
@@ -200,16 +202,16 @@ app.get('/api/market/probe', wrap(async (req) => {
 
 // ------------------------------------------------------------------ static (production)
 
-const dist = path.resolve(process.cwd(), 'dist');
+const dist = process.env.OPTUP_DIST ?? path.resolve(process.cwd(), 'dist');
 if ((process.env.NODE_ENV === 'production' || process.argv.includes('--production')) && fs.existsSync(dist)) {
   app.use(express.static(dist));
   app.get(/^\/(?!api\/).*/, (_req, res) => res.sendFile(path.join(dist, 'index.html')));
 }
 
-const PORT = Number(process.env.PORT ?? 5174);
-const HOST = process.env.HOST ?? '127.0.0.1';
+const PORT = Number(process.env.OPTUP_PORT ?? 5174);
+const HOST = process.env.OPTUP_HOST ?? '127.0.0.1';
 load();
 if (load().settings.massiveRatePerMin) P.massiveLimiter.perMinute = load().settings.massiveRatePerMin!;
-app.listen(PORT, HOST, () => {
+export const server = app.listen(PORT, HOST, () => {
   console.log(`Opt-Up API on http://${HOST}:${PORT}  (data: ${path.resolve(process.env.OPTUP_DATA_DIR ?? 'data')})`);
 });

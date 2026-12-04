@@ -7,7 +7,7 @@ import { Donut, axis, grid, tip, compactUsd } from '../charts/rc';
 import { buildPositions, longTermSoon, harvestCandidates, type Position } from '../../shared/analytics/portfolio';
 import { describeInstrument, resolveInstrument } from '../../shared/instruments';
 import { yearOf, daysBetween } from '../../shared/dates';
-import { usd, sUsd, sPct, pct, cls, usDate } from '../format';
+import { usd, sUsd, sPct, pct, cls, usDate, freshText } from '../format';
 import { api } from '../api';
 
 const MONTHS = ['Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun', 'Jul', 'Aug', 'Sep', 'Oct', 'Nov', 'Dec'];
@@ -164,7 +164,7 @@ function Watchlist({ symbols, quotes }: { symbols: string[]; quotes: ReturnType<
             const q = quotes[s];
             return (
               <tr key={s}>
-                <td><a href={`#/charts?symbol=${encodeURIComponent(s)}`}>{s}</a> {q?.freshness && q.freshness !== 'realtime' && <span className="badge" title={`${q.source}, ${q.freshness}`}>{q.freshness}</span>}</td>
+                <td><a href={`#/charts?symbol=${encodeURIComponent(s)}`}>{s}</a> {q && q.freshness !== 'realtime' && !(q.freshness === 'unknown' && (q.ageSec ?? 0) < 60) && freshText(q) && <span className="badge" title={`Source: ${q.source}`}>{freshText(q)}</span>}</td>
                 <td className="num">{usd(q?.price)}</td>
                 <td className={`num ${cls(q?.changePct)}`}>{q?.changePct !== undefined ? sPct(q.changePct / 100) : '—'}</td>
                 <td><button className="btn ghost sm" aria-label={`Remove ${s}`} onClick={() => save(symbols.filter((x) => x !== s))}>✕</button></td>
