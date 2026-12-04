@@ -4,7 +4,7 @@ import { api } from '../api';
 import { navigate } from '../App';
 import { PriceChart, DEFAULT_LAYOUT, OVERLAYS, PANES, INDICATOR_DEFAULTS, INDICATOR_NAMES, type ChartLayout, type IndicatorType, type IndicatorCfg, type TradeMark } from '../charts/PriceChart';
 import { resolveInstrument, multiplierOf, underlyingOf, describeInstrument } from '../../shared/instruments';
-import { SERIES, usd, sPct, cls, usDate } from '../format';
+import { SERIES, usd, sPct, cls, usDate, freshText } from '../format';
 
 const RANGES: [string, string, string][] = [
   // [range, label, default interval]
@@ -122,7 +122,7 @@ export function Charts({ params }: { params: URLSearchParams }) {
         <h1>{describeInstrument(inst) !== symbol ? describeInstrument(inst) : q?.name ?? symbol}</h1>
         {q && <span style={{ fontSize: 18, fontWeight: 600 }}>{usd(q.price)}</span>}
         {q?.changePct !== undefined && <span className={cls(q.changePct)}>{q.change !== undefined ? `${q.change >= 0 ? '+' : '−'}${Math.abs(q.change).toFixed(2)} ` : ''}({sPct(q.changePct / 100)})</span>}
-        {q && <span className="badge" title={`Source: ${q.source}${q.ageSec !== undefined ? `, data ${Math.round(q.ageSec)}s old` : ''}`}>{q.source} · {q.freshness}</span>}
+        {q && <span className="badge" title={`Source: ${q.source}${q.ageSec !== undefined ? `, data ${Math.round(q.ageSec)}s old` : ''}`}>{q.source}{freshText(q) ? ` · ${freshText(q)}` : ''}</span>}
         <div className="spacer" />
         {!wl.includes(symbol) ? <button className="btn sm" onClick={async () => { await api.put('watchlists', 'Default', [...wl, symbol]); await reload(); }}>☆ Watch</button> : <span className="badge">★ watching</span>}
         <button className="btn sm" onClick={() => navigate('options', { symbol })}>Option chain</button>

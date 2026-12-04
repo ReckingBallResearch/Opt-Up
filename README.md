@@ -6,7 +6,31 @@ All data stays in `data/opt-up.json` on your machine. Nothing is uploaded except
 
 ![Dashboard](docs/screenshots/dashboard.png)
 
-## Quick start
+## Mac app
+
+Opt-Up installs like any other app in /Applications. It needs macOS 13 (Ventura) or newer. In Terminal:
+
+```bash
+git clone https://github.com/ReckingBallResearch/Opt-Up.git
+```
+
+```bash
+cd Opt-Up
+```
+
+```bash
+bash install.sh
+```
+
+The installer sets up Node.js if you don't have it (it asks for your Mac password), builds the app, puts it in /Applications and opens it. The first build takes a few minutes. The app is signed on your own Mac, so macOS doesn't show the "unidentified developer" warning.
+
+This repository is private, so the first `git clone` asks for your GitHub username and a password. For the password, paste a [personal access token](https://docs.github.com/en/authentication/keeping-your-account-and-data-secure/managing-your-personal-access-tokens), not your GitHub password. A fine-grained token with read-only **Contents** access to this repository is enough. Git can save it in your macOS Keychain so you only enter it once ([GitHub: caching your credentials](https://docs.github.com/en/get-started/git-basics/caching-your-github-credentials-in-git)).
+
+**To update:** run `git pull`, then `bash install.sh` again, in the `Opt-Up` folder. Your data is kept.
+
+**Your data** is in `~/Library/Application Support/Opt-Up/data`. To move it from another computer, use **Settings → Backup & export → Download JSON** there, then **Import JSON…** in the Mac app. If you ran `npm run dev` in the same folder before installing, the installer copies that data into the app the first time.
+
+## Run from source (Windows, Linux or Mac)
 
 You need [Node.js](https://nodejs.org) 20 or newer.
 
@@ -109,7 +133,8 @@ shared/        engine shared by server and UI (pure TypeScript, unit-tested)
 server/        Express API, local JSON store with rolling backups, market-data providers
 src/           React UI (pages, charts, forms)
 tests/         vitest suites (71 tests)
-scripts/       quote benchmark, demo seeding
+scripts/       quote benchmark, demo seeding, server bundling for the desktop app
+desktop/       Electron entry point for the Mac app (install.sh builds it)
 ```
 
 ```bash

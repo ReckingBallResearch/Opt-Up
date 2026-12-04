@@ -4,3 +4,6 @@ data/
 *.log
 .env
 data-demo/
+release/
+desktop/server.mjs
+.DS_Store

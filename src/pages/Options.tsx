@@ -9,7 +9,7 @@ import { blackScholes, impliedVol, yearsTo, strategyPnl, strategyGreeks, breakev
 import { optionStats, realizedBy } from '../../shared/analytics/portfolio';
 import { resolveInstrument, describeInstrument, formatOcc } from '../../shared/instruments';
 import { addDays, daysBetween, yearOf } from '../../shared/dates';
-import { usd, sUsd, pct, num, usDate, SERIES, cls } from '../format';
+import { usd, sUsd, pct, num, usDate, SERIES, cls, freshText } from '../format';
 
 type Tab = 'chain' | 'builder' | 'stats';
 type BLeg = Leg & { id: string; label?: string };
@@ -114,7 +114,7 @@ function ChainView({ sym, onAdd, legsCount, goBuilder }: { sym: string; onAdd: (
   return (
     <div className="col">
       <div className="grid g4">
-        <Stat label={`${sym} last`} value={usd(S)} sub={quotes[sym] ? `${quotes[sym].source} · ${quotes[sym].freshness}` : undefined} />
+        <Stat label={`${sym} last`} value={usd(S)} sub={quotes[sym] ? [quotes[sym].source, freshText(quotes[sym])].filter(Boolean).join(' · ') : undefined} />
         <Stat label="Days to expiration" value={chosen ? `${dte}` : '—'} sub={chosen ? usDate(chosen) : undefined} />
         <Stat label="ATM implied vol" value={atmIv !== undefined ? pct(atmIv, 1) : '—'} sub="from bid/ask midpoint (Black-Scholes)" />
         <Stat label="Expected move (±1σ)" value={move ? `±${usd(move)}` : '—'} sub={move && S ? `${usd(S - move)} – ${usd(S + move)}` : undefined} />
