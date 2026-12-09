@@ -8,6 +8,7 @@ import { P } from './market/index';
 import type { Account, Instrument, Txn } from '../shared/types';
 import { normalizeSymbol } from '../shared/instruments';
 import { isValidDate } from '../shared/dates';
+import { withUserHistory, listUserHistory, getUserHistory, putUserHistory, deleteUserHistory, exportUserHistory, importUserHistory } from './userHistory';
 
 const app = express();
 // Only answer requests addressed to this machine by name, so a web page can't reach the API through DNS rebinding.
@@ -125,7 +126,7 @@ app.put('/api/settings', wrap((req) => {
   return publicState().settings;
 }));
 
-for (const coll of ['taxProfiles', 'layouts', 'watchlists', 'importPresets'] as const) {
+for (const coll of ['taxProfiles', 'layouts', 'watchlists', 'importPresets', 'presets'] as const) {
   app.put(`/api/${coll}/:key`, wrap((req) => {
     const db = load();
     (db[coll] as Record<string, unknown>)[req.params.key] = req.body;
@@ -143,14 +144,16 @@ for (const coll of ['taxProfiles', 'layouts', 'watchlists', 'importPresets'] as 
 // ------------------------------------------------------------------ backup / export
 
 app.get('/api/export', (_req, res) => {
-  const d = publicState();
+  const d = { ...publicState(), userHistory: exportUserHistory() };
   res.setHeader('Content-Disposition', `attachment; filename="opt-up-export-${new Date().toISOString().slice(0, 10)}.json"`);
   res.json(d);
 });
 app.post('/api/import', wrap((req) => {
   const body = req.body as Partial<DB>;
   if (!body || !Array.isArray(body.txns)) throw new Error('Not an Opt-Up export file');
-  replaceAll(body);
+  const { userHistory, ...rest } = body as Partial<DB> & { userHistory?: unknown };
+  replaceAll(rest);
+  importUserHistory(userHistory);
   return { ok: true, txns: body.txns.length };
 }));
 app.get('/api/backups', wrap(() => listBackups()));
@@ -163,7 +166,26 @@ app.get('/api/quotes', wrap(async (req) => {
   const symbols = String(req.query.symbols ?? '').split(',').map((s) => s.trim()).filter(Boolean).slice(0, 200);
   return M.getQuotes(symbols, keys());
 }));
-app.get('/api/history', wrap(async (req) => M.getHistory(String(req.query.symbol), String(req.query.range ?? '1y'), String(req.query.interval ?? '1d'), keys())));
+app.get('/api/history', wrap(async (req) => {
+  const symbol = String(req.query.symbol);
+  const range = String(req.query.range ?? '1y');
+  const interval = String(req.query.interval ?? '1d');
+  let h = null;
+  let err: Error | null = null;
+  try { h = await M.getHistory(symbol, range, interval, keys()); } catch (e) { err = e as Error; }
+  return withUserHistory(symbol, range, interval, h, err);
+}));
+// Uploaded price history (data/history/<SYMBOL>.json)
+app.get('/api/userhistory', wrap(() => listUserHistory()));
+app.get('/api/userhistory/:symbol', wrap((req) => getUserHistory(normalizeSymbol(req.params.symbol)) ?? { error: 'none' }));
+app.put('/api/userhistory/:symbol', wrap((req) => {
+  const h = putUserHistory(normalizeSymbol(req.params.symbol), req.body ?? {});
+  return { ok: true, symbol: h.symbol, intervals: Object.fromEntries(Object.entries(h.series).map(([k, v]) => [k, v.length])) };
+}));
+app.delete('/api/userhistory/:symbol', wrap((req) => {
+  deleteUserHistory(normalizeSymbol(req.params.symbol), req.query.interval ? String(req.query.interval) : undefined);
+  return { ok: true };
+}));
 app.get('/api/chain', wrap(async (req) => M.getChain(String(req.query.symbol).toUpperCase(), req.query.expiration ? String(req.query.expiration) : undefined, keys())));
 app.get('/api/search', wrap(async (req) => M.search(String(req.query.q ?? ''))));
 app.get('/api/yields', wrap(async () => M.treasuryYields(keys())));

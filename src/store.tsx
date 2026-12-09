@@ -11,6 +11,8 @@ interface Ctx {
   state: AppState | null;
   error: string | null;
   reload: () => Promise<void>;
+  /** Update loaded state locally after a successful save, without refetching everything. */
+  patch: (fn: (s: AppState) => AppState) => void;
   ledger: LedgerResult | null;
   asOf: string;
   quotes: Record<string, Quote>;
@@ -41,11 +43,13 @@ export function StoreProvider({ children }: { children: ReactNode }) {
     }
   }, []);
   useEffect(() => { reload(); }, [reload]);
+  const patch = useCallback((fn: (s: AppState) => AppState) => setState((s) => (s ? fn(s) : s)), []);
 
   const ledger = useMemo(() => {
     if (!state) return null;
     return runLedger({ txns: state.txns, accounts: state.accounts, instruments: state.instruments, settings: state.settings, asOf });
-  }, [state, asOf]);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [state?.txns, state?.accounts, state?.instruments, state?.settings, asOf]);
 
   const symbols = useMemo(() => {
     const s = new Set<string>();
@@ -108,7 +112,7 @@ export function StoreProvider({ children }: { children: ReactNode }) {
   }, []);
 
   return (
-    <C.Provider value={{ state, error, reload, ledger, asOf, quotes, quoteErrors, prices, refreshQuotes, lastQuoteAt, watch }}>
+    <C.Provider value={{ state, error, reload, patch, ledger, asOf, quotes, quoteErrors, prices, refreshQuotes, lastQuoteAt, watch }}>
       {children}
     </C.Provider>
   );

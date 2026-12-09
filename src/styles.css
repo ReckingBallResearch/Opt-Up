@@ -135,8 +135,25 @@ table.t { width: 100%; border-collapse: collapse; }
 .tv-toolbar { display: flex; gap: 6px; align-items: center; flex-wrap: wrap; padding: 6px; background: var(--surface-1); border: 1px solid var(--border); border-radius: 8px 8px 0 0; border-bottom: none; }
 .tv-toolbar .div { width: 1px; height: 20px; background: var(--border); margin: 0 4px; }
 .tv-chart { border: 1px solid var(--border); border-radius: 0 0 8px 8px; overflow: hidden; background: var(--surface-1); }
-.tv-legend { position: absolute; top: 6px; left: 8px; z-index: 3; font-size: 12px; pointer-events: none; display: flex; flex-direction: column; gap: 2px; }
+.tv-legend { position: absolute; top: 6px; left: 8px; right: 70px; z-index: 3; font-size: 12px; pointer-events: none; display: flex; flex-direction: column; gap: 2px; }
 .tv-legend .sym { font-weight: 600; font-size: 13px; }
+.tv-lrow { display: flex; gap: 8px; align-items: center; flex-wrap: wrap; text-shadow: 0 0 3px #191919; }
+.tv-lrow.off { opacity: 0.45; }
+.tv-ltitle { pointer-events: auto; cursor: pointer; color: var(--text-secondary); }
+.tv-ltitle:hover { color: var(--text-primary); text-decoration: underline dotted; }
+.tv-lbtns { display: none; gap: 2px; pointer-events: auto; }
+.tv-lrow:hover .tv-lbtns, .tv-lrow.off .tv-lbtns { display: inline-flex; }
+.tv-lbtns button, .tv-collapse { all: unset; cursor: pointer; pointer-events: auto; padding: 0 4px; border: 1px solid var(--border); border-radius: 4px; background: var(--surface-2); color: var(--text-secondary); font-size: 11px; line-height: 16px; }
+.tv-lbtns button:hover, .tv-collapse:hover { color: var(--text-primary); }
+.tv-collapse { align-self: flex-start; padding: 2px 8px; }
+.tv-legend:hover .tv-lbtns { display: inline-flex; }
+.preset-list { display: flex; flex-direction: column; gap: 4px; max-height: 360px; overflow: auto; }
+.preset-item { display: flex; gap: 6px; align-items: center; padding: 4px 6px; border-radius: 6px; }
+.preset-item:hover { background: var(--surface-2); }
+.preset-item .name { flex: 1; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.popover { position: absolute; top: 34px; z-index: 30; width: 380px; background: var(--surface-1); border: 1px solid var(--border); border-radius: 8px; padding: 10px; box-shadow: 0 8px 24px #0008; }
+.ind-grid { display: grid; grid-template-columns: 140px 1fr; gap: 8px 12px; align-items: center; }
+.ind-grid label { color: var(--text-secondary); font-size: 12px; }
 .chips { display: flex; gap: 6px; flex-wrap: wrap; }
 .chip { display: inline-flex; gap: 6px; align-items: center; background: var(--surface-2); border: 1px solid var(--border); border-radius: 12px; padding: 2px 8px; font-size: 12px; }
 .chip button { all: unset; cursor: pointer; color: var(--text-muted); }

@@ -2,7 +2,11 @@ import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { useStore } from '../store';
 import { api } from '../api';
 import { navigate } from '../App';
-import { PriceChart, DEFAULT_LAYOUT, OVERLAYS, PANES, INDICATOR_DEFAULTS, INDICATOR_NAMES, type ChartLayout, type IndicatorType, type IndicatorCfg, type TradeMark } from '../charts/PriceChart';
+import { PriceChart, type TradeMark } from '../charts/PriceChart';
+import { DEFAULT_LAYOUT, DEFAULT_STYLE, OVERLAYS, PANE_TYPES, INDICATOR_DEFAULTS, INDICATOR_NAMES, indicatorTitle, newIndId, stripIds, type ChartLayout, type ChartPreset, type IndicatorType, type IndicatorCfg } from '../charts/chartConfig';
+import { IndicatorDialog } from '../charts/IndicatorDialog';
+import { PresetMenu } from '../charts/PresetMenu';
+import { HistoryUpload } from '../charts/HistoryUpload';
 import { resolveInstrument, multiplierOf, underlyingOf, describeInstrument } from '../../shared/instruments';
 import { SERIES, usd, sPct, cls, usDate, freshText } from '../format';
 
@@ -23,7 +27,7 @@ const allowed = (range: string, interval: string) => {
 };
 
 export function Charts({ params }: { params: URLSearchParams }) {
-  const { state, ledger, quotes, watch, reload } = useStore();
+  const { state, ledger, quotes, watch, reload, patch } = useStore();
   const symbol = (params.get('symbol') ?? state!.settings.benchmark ?? 'SPY').toUpperCase();
   const saved = state!.layouts[symbol] as ChartLayout | undefined;
   const defaultSaved = state!.layouts._default as ChartLayout | undefined;
@@ -32,8 +36,18 @@ export function Charts({ params }: { params: URLSearchParams }) {
   const [suggest, setSuggest] = useState<{ symbol: string; name: string; type: string; exchange: string }[]>([]);
   const [cmp, setCmp] = useState('');
   const [dirty, setDirty] = useState(false);
-  const [height, setHeight] = useState(560);
+  const [height, setHeight] = useState(() => Number(localStorage.getItem('optup.chartHeight')) || 640);
+  const [editing, setEditing] = useState<string | null>(null);
+  const [presetsOpen, setPresetsOpen] = useState(false);
+  const [uploadOpen, setUploadOpen] = useState(false);
+  const [reloadKey, setReloadKey] = useState(0);
   const timer = useRef<ReturnType<typeof setTimeout>>();
+  const pendingSave = useRef<(() => void) | null>(null);
+  const hasOwnLayout = !!state!.layouts[symbol];
+  const presets = Object.values(state!.presets ?? {}) as ChartPreset[];
+  const userDefault = (t: IndicatorType) => (state!.presets?.[`default:${t}`] as ChartPreset | undefined)?.indicators[0];
+
+  useEffect(() => () => { pendingSave.current?.(); }, [symbol]);
 
   useEffect(() => {
     setInput(symbol);
@@ -44,12 +58,26 @@ export function Charts({ params }: { params: URLSearchParams }) {
   }, [symbol]);
 
   // Autosave drawings/indicators per symbol (debounced).
+  // Every change is tagged to this symbol: kept in local state at once (so switching symbols and back keeps it)
+  // and written to the data file shortly after.
   const onLayout = useCallback((l: ChartLayout) => {
     setLayout(l);
     setDirty(true);
+    patch((s) => ({ ...s, layouts: { ...s.layouts, [symbol]: l } }));
     clearTimeout(timer.current);
-    timer.current = setTimeout(() => { api.put('layouts', symbol, l).then(() => setDirty(false)).catch(() => undefined); }, 800);
-  }, [symbol]);
+    const run = () => { pendingSave.current = null; api.put('layouts', symbol, l).then(() => setDirty(false)).catch(() => undefined); };
+    pendingSave.current = () => { clearTimeout(timer.current); run(); };
+    timer.current = setTimeout(run, 600);
+  }, [symbol, patch]);
+
+  const savePreset = async (p: ChartPreset) => {
+    await api.put('presets', p.id, p);
+    patch((s) => ({ ...s, presets: { ...(s.presets ?? {}), [p.id]: p } }));
+  };
+  const deletePreset = async (id: string) => {
+    await api.del('presets', id);
+    patch((s) => { const n = { ...(s.presets ?? {}) }; delete n[id]; return { ...s, presets: n }; });
+  };
 
   useEffect(() => {
     const q = input.trim();
@@ -94,8 +122,12 @@ export function Charts({ params }: { params: URLSearchParams }) {
   const addIndicator = (type: IndicatorType) => {
     const used = new Set(layout.indicators.map((i) => i.color));
     const color = type === 'VOLUME' ? '#707074' : SERIES.find((c) => !used.has(c)) ?? SERIES[layout.indicators.length % SERIES.length];
-    onLayout({ ...layout, indicators: [...layout.indicators, { id: `i${Date.now()}`, type, color, ...INDICATOR_DEFAULTS[type] }] });
+    const mine = userDefault(type);
+    const cfg = { ...(mine ? structuredClone(mine) : { color, ...structuredClone(INDICATOR_DEFAULTS[type]) }), type, id: newIndId() } as IndicatorCfg;
+    onLayout({ ...layout, indicators: [...layout.indicators, cfg] });
+    if (!mine && type !== 'VOLUME') setEditing(cfg.id);
   };
+  const editingCfg = layout.indicators.find((i) => i.id === editing);
   const updInd = (id: string, p: Partial<IndicatorCfg>) => onLayout({ ...layout, indicators: layout.indicators.map((i) => (i.id === id ? { ...i, ...p } : i)) });
   const q = quotes[symbol];
   const inst = resolveInstrument(symbol, state!.instruments);
@@ -141,12 +173,25 @@ export function Charts({ params }: { params: URLSearchParams }) {
           <option value="candles">Candles</option><option value="bars">OHLC bars</option><option value="heikin">Heikin-Ashi</option><option value="line">Line</option><option value="area">Area</option>
         </select>
         <label className="check"><input type="checkbox" checked={layout.log} onChange={(e) => onLayout({ ...layout, log: e.target.checked })} />Log</label>
+        <span className="row" style={{ gap: 2 }} title="Up / down candle colors">
+          <input type="color" value={layout.style?.up ?? DEFAULT_STYLE.up} onChange={(e) => onLayout({ ...layout, style: { ...DEFAULT_STYLE, ...layout.style, up: e.target.value } })} aria-label="Up color" style={{ width: 20, height: 20, border: 'none', background: 'none' }} />
+          <input type="color" value={layout.style?.down ?? DEFAULT_STYLE.down} onChange={(e) => onLayout({ ...layout, style: { ...DEFAULT_STYLE, ...layout.style, down: e.target.value } })} aria-label="Down color" style={{ width: 20, height: 20, border: 'none', background: 'none' }} />
+        </span>
+        <label className="check" title="Hollow up candles"><input type="checkbox" checked={!!layout.style?.hollow} onChange={(e) => onLayout({ ...layout, style: { ...DEFAULT_STYLE, ...layout.style, hollow: e.target.checked } })} />Hollow</label>
+        <label className="check"><input type="checkbox" checked={layout.style?.grid ?? true} onChange={(e) => onLayout({ ...layout, style: { ...DEFAULT_STYLE, ...layout.style, grid: e.target.checked } })} />Grid</label>
+        <select value={layout.style?.priceLine ?? 'dotted'} onChange={(e) => onLayout({ ...layout, style: { ...DEFAULT_STYLE, ...layout.style, priceLine: e.target.value as 'dotted' } })} aria-label="Last price line" title="Last price line">
+          <option value="dotted">Price line ┈</option><option value="dashed">Price line ╌</option><option value="solid">Price line ─</option><option value="none">No price line</option>
+        </select>
         <span className="div" />
         <select value="" onChange={(e) => e.target.value && addIndicator(e.target.value as IndicatorType)} aria-label="Add indicator">
           <option value="">+ Indicator</option>
           <optgroup label="On price">{OVERLAYS.map((t) => <option key={t} value={t}>{INDICATOR_NAMES[t]}</option>)}</optgroup>
-          <optgroup label="Lower pane">{PANES.map((t) => <option key={t} value={t}>{INDICATOR_NAMES[t]}</option>)}</optgroup>
+          <optgroup label="Lower pane">{PANE_TYPES.map((t) => <option key={t} value={t}>{INDICATOR_NAMES[t]}</option>)}</optgroup>
         </select>
+        <div style={{ position: 'relative' }}>
+          <button className={`btn sm${presetsOpen ? ' primary' : ''}`} onClick={() => setPresetsOpen(!presetsOpen)} title="Indicator groups and chart templates">★ Presets</button>
+          {presetsOpen && <PresetMenu layout={layout} userPresets={presets} onApply={onLayout} onSave={savePreset} onDelete={deletePreset} onClose={() => setPresetsOpen(false)} />}
+        </div>
         <form className="row" style={{ gap: 4 }} onSubmit={(e) => { e.preventDefault(); const s = cmp.trim().toUpperCase(); if (s && !layout.compare.includes(s) && s !== symbol) onLayout({ ...layout, compare: [...layout.compare, s] }); setCmp(''); }}>
           <input value={cmp} onChange={(e) => setCmp(e.target.value)} placeholder="Compare…" style={{ width: 90 }} aria-label="Compare symbol" />
         </form>
@@ -154,21 +199,20 @@ export function Charts({ params }: { params: URLSearchParams }) {
         <label className="check"><input type="checkbox" checked={layout.showTrades} onChange={(e) => onLayout({ ...layout, showTrades: e.target.checked })} />My trades</label>
         <label className="check"><input type="checkbox" checked={layout.showBasis} onChange={(e) => onLayout({ ...layout, showBasis: e.target.checked })} />Cost basis</label>
         <span style={{ flex: 1 }} />
-        <select value={height} onChange={(e) => setHeight(Number(e.target.value))} aria-label="Chart height"><option value={420}>Compact</option><option value={560}>Normal</option><option value={760}>Tall</option></select>
-        <button className="btn sm ghost" title="Use this layout for symbols that have no saved layout" onClick={async () => { await api.put('layouts', '_default', { ...layout, drawings: [], compare: [] }); await reload(); }}>Set as default</button>
-        <button className="btn sm ghost" onClick={() => onLayout({ ...DEFAULT_LAYOUT, ...((state!.layouts._default as ChartLayout | undefined) ?? {}) })}>Reset</button>
-        <span className="faint small">{dirty ? 'saving…' : 'saved'}</span>
+        <button className="btn sm" onClick={() => setUploadOpen(true)} title="Upload CSV/JSON price history for this or any symbol">⇪ Upload data</button>
+        <select value={height} onChange={(e) => { setHeight(Number(e.target.value)); localStorage.setItem('optup.chartHeight', e.target.value); }} aria-label="Chart height"><option value={420}>Compact</option><option value={560}>Normal</option><option value={640}>Large</option><option value={760}>Tall</option><option value={960}>Very tall</option></select>
+        <button className="btn sm ghost" title="Use this chart's indicators and settings for symbols that have none of their own" onClick={async () => { const d = { ...layout, drawings: [], compare: [] }; await api.put('layouts', '_default', d); patch((s) => ({ ...s, layouts: { ...s.layouts, _default: d } })); }}>Set as default</button>
+        <button className="btn sm ghost" title="Forget this symbol's own layout and go back to the default" onClick={async () => { clearTimeout(timer.current); pendingSave.current = null; await api.del('layouts', symbol); patch((s) => { const l = { ...s.layouts }; delete l[symbol]; return { ...s, layouts: l }; }); setLayout({ ...DEFAULT_LAYOUT, ...((state!.layouts._default as ChartLayout | undefined) ?? {}) }); setDirty(false); }}>Reset</button>
+        <span className="faint small" title={hasOwnLayout ? `Indicators, drawings and settings are saved to ${symbol}` : `Showing the default layout; any change is saved to ${symbol}`}>{dirty ? 'saving…' : hasOwnLayout ? `saved to ${symbol}` : 'default layout'}</span>
       </div>
       {(layout.indicators.length > 0 || layout.compare.length > 0) && (
         <div className="chips" style={{ padding: '6px', background: 'var(--surface-1)', borderLeft: '1px solid var(--border)', borderRight: '1px solid var(--border)' }}>
           {layout.indicators.map((i) => (
-            <span key={i.id} className="chip">
-              <input type="color" value={i.color} onChange={(e) => updInd(i.id, { color: e.target.value })} style={{ width: 16, height: 16, border: 'none' }} aria-label={`${i.type} color`} />
-              <b>{i.type}</b>
-              {i.period !== undefined && <input type="number" min={1} value={i.period} onChange={(e) => updInd(i.id, { period: Math.max(1, Number(e.target.value)) })} style={{ width: 48, padding: '1px 4px' }} aria-label="period" />}
-              {i.period2 !== undefined && <input type="number" min={1} value={i.period2} onChange={(e) => updInd(i.id, { period2: Math.max(1, Number(e.target.value)) })} style={{ width: 44, padding: '1px 4px' }} aria-label="period 2" />}
-              {i.period3 !== undefined && <input type="number" min={1} value={i.period3} onChange={(e) => updInd(i.id, { period3: Math.max(1, Number(e.target.value)) })} style={{ width: 44, padding: '1px 4px' }} aria-label="period 3" />}
-              {i.mult !== undefined && <input type="number" step={0.5} min={0.5} value={i.mult} onChange={(e) => updInd(i.id, { mult: Number(e.target.value) })} style={{ width: 44, padding: '1px 4px' }} aria-label="multiplier" />}
+            <span key={i.id} className="chip" style={{ opacity: i.hidden ? 0.5 : 1 }}>
+              <span style={{ width: 10, height: 10, borderRadius: 5, background: i.type === 'RIBBON' ? `linear-gradient(90deg, ${(i.lines ?? []).map((l) => l.color).join(',')})` : i.color, display: 'inline-block' }} />
+              <b style={{ cursor: 'pointer' }} onClick={() => setEditing(i.id)} title="Settings">{indicatorTitle(i)}</b>
+              <button onClick={() => updInd(i.id, { hidden: !i.hidden })} title={i.hidden ? 'Show' : 'Hide'}>{i.hidden ? '◌' : '◉'}</button>
+              <button onClick={() => setEditing(i.id)} title="Settings">⚙</button>
               <button onClick={() => onLayout({ ...layout, indicators: layout.indicators.filter((x) => x.id !== i.id) })} aria-label={`Remove ${i.type}`}>✕</button>
             </span>
           ))}
@@ -177,7 +221,19 @@ export function Charts({ params }: { params: URLSearchParams }) {
           ))}
         </div>
       )}
-      <PriceChart symbol={symbol} layout={layout} onLayout={onLayout} trades={layout.showTrades ? trades : NO_TRADES} basis={layout.showBasis ? basis : undefined} height={height} />
+      <PriceChart symbol={symbol} layout={layout} onLayout={onLayout} trades={layout.showTrades ? trades : NO_TRADES} basis={layout.showBasis ? basis : undefined} height={height} reloadKey={reloadKey} onEditIndicator={setEditing} />
+      {editingCfg && (
+        <IndicatorDialog
+          key={editingCfg.id}
+          cfg={editingCfg}
+          onChange={(c) => onLayout({ ...layout, indicators: layout.indicators.map((i) => (i.id === c.id ? c : i)) })}
+          onClose={() => setEditing(null)}
+          hasUserDefault={!!userDefault(editingCfg.type)}
+          onSaveDefault={(c) => savePreset({ id: `default:${c.type}`, name: `My ${INDICATOR_NAMES[c.type]}`, kind: 'default', indicators: stripIds([c]).map(({ hidden: _h, ...r }) => r) })}
+          onResetDefault={() => deletePreset(`default:${editingCfg.type}`)}
+        />
+      )}
+      {uploadOpen && <HistoryUpload symbol={symbol} onClose={() => setUploadOpen(false)} onSaved={(s) => { if (s === symbol) setReloadKey((k) => k + 1); }} />}
 
       {held.length > 0 && (
         <div className="card" style={{ marginTop: 12 }}>
@@ -188,7 +244,7 @@ export function Charts({ params }: { params: URLSearchParams }) {
           </table>
         </div>
       )}
-      <div className="src" style={{ marginTop: 8 }}>Charts: TradingView Lightweight Charts™ (Apache-2.0). Price history from Yahoo Finance chart data (unofficial) with Massive daily bars as fallback; history is cached for 12 hours.</div>
+      <div className="src" style={{ marginTop: 8 }}>Charts: TradingView Lightweight Charts™ (Apache-2.0). Price history from Yahoo Finance chart data (unofficial) with Massive daily bars as fallback, plus any history you upload; provider history is cached for 12 hours. Indicators, drawings and chart settings are saved per symbol.</div>
     </div>
   );
 }
