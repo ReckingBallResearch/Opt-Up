@@ -177,3 +177,115 @@ export function histVol(closes: number[], n = 20, periodsPerYear = 252): number[
     return Math.sqrt(v * periodsPerYear);
   });
 }
+
+// ---------------------------------------------------------------- sources, moving-average family, extra oscillators
+
+export type Source = 'close' | 'open' | 'high' | 'low' | 'hl2' | 'hlc3' | 'ohlc4';
+export type MaType = 'SMA' | 'EMA' | 'WMA' | 'RMA' | 'HMA' | 'VWMA';
+
+export function sourceOf(b: Bar[], src: Source = 'close'): number[] {
+  switch (src) {
+    case 'open': return b.map((x) => x.open);
+    case 'high': return b.map((x) => x.high);
+    case 'low': return b.map((x) => x.low);
+    case 'hl2': return b.map((x) => (x.high + x.low) / 2);
+    case 'hlc3': return b.map((x) => (x.high + x.low + x.close) / 3);
+    case 'ohlc4': return b.map((x) => (x.open + x.high + x.low + x.close) / 4);
+    default: return b.map((x) => x.close);
+  }
+}
+
+/** Wilder's smoothing (RMA): seeded with the SMA of the first n values, then (prev*(n-1)+x)/n. */
+export function rma(v: number[], n: number): number[] {
+  const out = new Array(v.length).fill(NaN);
+  let prev = NaN;
+  for (let i = 0; i < v.length; i++) {
+    if (i === n - 1) prev = v.slice(0, n).reduce((a, b) => a + b, 0) / n;
+    else if (i >= n) prev = (prev * (n - 1) + v[i]) / n;
+    if (i >= n - 1) out[i] = prev;
+  }
+  return out;
+}
+
+/** Runs f on the part of v after its leading NaNs, keeping the alignment. */
+function afterNaN(v: number[], f: (x: number[]) => number[]): number[] {
+  const first = v.findIndex((x) => !isNaN(x));
+  const out = new Array(v.length).fill(NaN);
+  if (first < 0) return out;
+  f(v.slice(first)).forEach((x, i) => (out[i + first] = x));
+  return out;
+}
+
+/** Hull moving average: WMA(2*WMA(n/2) - WMA(n), sqrt(n)). */
+export function hma(v: number[], n: number): number[] {
+  const half = wma(v, Math.max(1, Math.floor(n / 2)));
+  const full = wma(v, n);
+  return afterNaN(half.map((h, i) => 2 * h - full[i]), (x) => wma(x, Math.max(1, Math.round(Math.sqrt(n)))));
+}
+
+/** Volume-weighted moving average. */
+export function vwma(v: number[], vol: number[], n: number): number[] {
+  const pv = sma(v.map((x, i) => x * vol[i]), n);
+  const vv = sma(vol, n);
+  return pv.map((x, i) => (vv[i] ? x / vv[i] : NaN));
+}
+
+/** Any moving average; leading NaNs in the input (e.g. an RSI warm-up) are skipped. */
+export function maOf(type: MaType, v: number[], n: number, vol?: number[]): number[] {
+  n = Math.max(1, Math.round(n));
+  if (type === 'VWMA') return vwma(v, vol ?? v.map(() => 1), n);
+  const f = type === 'EMA' ? ema : type === 'WMA' ? wma : type === 'RMA' ? rma : type === 'HMA' ? hma : sma;
+  return afterNaN(v, (x) => f(x, n));
+}
+
+/** Rolling standard deviation that tolerates leading NaNs. */
+export function stdevOf(v: number[], n: number): number[] {
+  return afterNaN(v, (x) => stdev(x, n));
+}
+
+/** Shifts a series right by k bars (negative shifts left). */
+export function shift(v: number[], k: number): number[] {
+  if (!k) return v;
+  return v.map((_, i) => (i - k >= 0 && i - k < v.length ? v[i - k] : NaN));
+}
+
+/** Keltner channel: EMA(n) of the source ± mult × ATR(atrN). */
+export function keltner(b: Bar[], n = 20, mult = 2, atrN = 10, src: Source = 'close') {
+  const mid = ema(sourceOf(b, src), n);
+  const a = atr(b, atrN);
+  return { mid, upper: mid.map((m, i) => m + mult * a[i]), lower: mid.map((m, i) => m - mult * a[i]) };
+}
+
+/** Commodity Channel Index on typical price: (tp - SMA) / (0.015 × mean deviation). */
+export function cci(b: Bar[], n = 20): number[] {
+  const tp = sourceOf(b, 'hlc3');
+  const m = sma(tp, n);
+  return tp.map((_, i) => {
+    if (i < n - 1) return NaN;
+    let md = 0;
+    for (let j = i - n + 1; j <= i; j++) md += Math.abs(tp[j] - m[i]);
+    md /= n;
+    return md === 0 ? 0 : (tp[i] - m[i]) / (0.015 * md);
+  });
+}
+
+/** Williams %R, from -100 (at the low) to 0 (at the high). */
+export function williamsR(b: Bar[], n = 14): number[] {
+  return b.map((_, i) => {
+    if (i < n - 1) return NaN;
+    let hi = -Infinity;
+    let lo = Infinity;
+    for (let j = i - n + 1; j <= i; j++) { hi = Math.max(hi, b[j].high); lo = Math.min(lo, b[j].low); }
+    return hi === lo ? -50 : ((hi - b[i].close) / (hi - lo)) * -100;
+  });
+}
+
+/** Rate of change in percent over n bars. */
+export function roc(v: number[], n = 10): number[] {
+  return v.map((x, i) => (i < n || !v[i - n] ? NaN : ((x - v[i - n]) / v[i - n]) * 100));
+}
+
+/** RSI of any source with Wilder smoothing (same as rsi()). */
+export function rsiOf(v: number[], n = 14): number[] {
+  return rsi(v, n);
+}

@@ -314,7 +314,7 @@ function Backup() {
   useEffect(() => { load(); }, []);
   return (
     <div className="col">
-      <Card title="Export / import everything" sub="One JSON file with accounts, transactions, instruments, settings (without API keys), tax profiles and chart layouts.">
+      <Card title="Export / import everything" sub="One JSON file with accounts, transactions, instruments, settings (without API keys), tax profiles, chart layouts and presets, and uploaded price history. (Automatic backups below cover everything except uploaded history, which lives in data/history.)">
         <div className="row">
           <button className="btn" onClick={async () => { const r = await fetch('/api/export'); download(`opt-up-${new Date().toISOString().slice(0, 10)}.json`, await r.text(), 'application/json'); }}>Download JSON</button>
           <label className="btn">Import JSON…<input type="file" accept="application/json" style={{ display: 'none' }} onChange={async (e) => {

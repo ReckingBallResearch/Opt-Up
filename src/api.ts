@@ -6,6 +6,7 @@ export interface Quote {
   volume?: number; time?: number; ageSec?: number; name?: string; source: string; freshness: string;
 }
 export interface Candle { time: number; open: number; high: number; low: number; close: number; volume: number }
+export interface UserHistoryInfo { symbol: string; prefer: 'mine' | 'provider'; updatedAt: string; note?: string; intervals: { interval: string; count: number; from?: number; to?: number }[] }
 export interface History { symbol: string; interval: string; candles: Candle[]; source: string; name?: string }
 export interface ChainRow { symbol: string; expiration: string; strike: number; right: 'C' | 'P'; bid?: number; ask?: number; last?: number; volume?: number; openInterest?: number; iv?: number; delta?: number; gamma?: number; theta?: number; vega?: number }
 export interface Chain { underlying: string; underlyingPrice?: number; expirations: string[]; rows: ChainRow[]; source: string; asOf: number; note?: string }
@@ -21,6 +22,7 @@ export interface AppState {
   layouts: Record<string, unknown>;
   watchlists: Record<string, string[]>;
   importPresets: Record<string, unknown>;
+  presets: Record<string, unknown>;
 }
 
 async function req<T>(method: string, url: string, body?: unknown): Promise<T> {
@@ -39,8 +41,8 @@ export const api = {
   saveInstrument: (i: Instrument) => req<Instrument>('PUT', `/api/instruments/${encodeURIComponent(i.symbol)}`, i),
   deleteInstrument: (s: string) => req('DELETE', `/api/instruments/${encodeURIComponent(s)}`),
   saveSettings: (s: Omit<Partial<AppSettings>, 'providerKeys'> & { providerKeys?: Record<string, string | null> }) => req<AppSettings>('PUT', '/api/settings', s),
-  put: (coll: 'taxProfiles' | 'layouts' | 'watchlists' | 'importPresets', key: string, v: unknown) => req('PUT', `/api/${coll}/${encodeURIComponent(key)}`, v),
-  del: (coll: 'taxProfiles' | 'layouts' | 'watchlists' | 'importPresets', key: string) => req('DELETE', `/api/${coll}/${encodeURIComponent(key)}`),
+  put: (coll: 'taxProfiles' | 'layouts' | 'watchlists' | 'importPresets' | 'presets', key: string, v: unknown) => req('PUT', `/api/${coll}/${encodeURIComponent(key)}`, v),
+  del: (coll: 'taxProfiles' | 'layouts' | 'watchlists' | 'importPresets' | 'presets', key: string) => req('DELETE', `/api/${coll}/${encodeURIComponent(key)}`),
   importAll: (data: unknown) => req<{ ok: boolean; txns: number }>('POST', '/api/import', data),
   backups: () => req<{ name: string; size: number }[]>('GET', '/api/backups'),
   backupNow: () => req<{ name: string }>('POST', '/api/backups'),
@@ -52,6 +54,9 @@ export const api = {
   yields: () => req<{ label: string; years: number; yield: number; change?: number }[]>('GET', '/api/yields'),
   closeOn: (symbol: string, date: string) => req<{ date: string; close: number; source: string } | null>('GET', `/api/close-on?symbol=${encodeURIComponent(symbol)}&date=${date}`),
   corporateActions: (symbol: string) => req<{ dividends: { ex_dividend_date: string; pay_date: string; cash_amount: number }[]; splits: { execution_date: string; split_from: number; split_to: number }[] }>('GET', `/api/corporate-actions?symbol=${encodeURIComponent(symbol)}`),
+  userHistory: () => req<UserHistoryInfo[]>('GET', '/api/userhistory'),
+  putUserHistory: (symbol: string, body: { interval?: string; candles?: Candle[]; mode?: 'merge' | 'replace'; prefer?: 'mine' | 'provider'; note?: string }) => req<{ ok: boolean; symbol: string; intervals: Record<string, number> }>('PUT', `/api/userhistory/${encodeURIComponent(symbol)}`, body),
+  deleteUserHistory: (symbol: string, interval?: string) => req('DELETE', `/api/userhistory/${encodeURIComponent(symbol)}${interval ? `?interval=${interval}` : ''}`),
   marketStatus: () => req<Record<string, unknown>>('GET', '/api/market/status'),
   probe: (symbol: string) => req<{ provider: string; ok: boolean; ms: number; price?: number; ageSec?: number | null; freshness?: string; error?: string }[]>('GET', `/api/market/probe?symbol=${encodeURIComponent(symbol)}`),
 };
