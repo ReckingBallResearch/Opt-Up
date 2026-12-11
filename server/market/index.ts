@@ -30,9 +30,27 @@ export async function getQuote(symbol: string, keys: Keys, order: ProviderName[]
 export async function getQuotes(symbols: string[], keys: Keys) {
   const out: Record<string, Quote | { error: string }> = {};
   await Promise.all(symbols.map(async (s) => {
-    try { out[s] = await getQuote(s, keys); } catch (e) { out[s] = { error: (e as Error).message }; }
+    try { out[s] = await withRangeStats(await getQuote(s, keys), keys); } catch (e) { out[s] = { error: (e as Error).message }; }
   }));
   return out;
+}
+
+/** Fills 52-week and latest-session high/low from daily history (disk-cached 12h) when the quote source lacks them. */
+async function withRangeStats(q: Quote, keys: Keys): Promise<Quote> {
+  if (isOptionSymbol(q.symbol) || (q.high52 !== undefined && q.dayHigh !== undefined)) return q;
+  try {
+    const h = await getHistory(q.symbol, '1y', '1d', keys);
+    const c = h.candles;
+    if (!c.length) return q;
+    const last = c[c.length - 1];
+    return {
+      ...q,
+      high52: q.high52 ?? Math.max(q.price, ...c.map((x) => x.high)),
+      low52: q.low52 ?? Math.min(q.price, ...c.map((x) => x.low)),
+      dayHigh: q.dayHigh ?? last.high,
+      dayLow: q.dayLow ?? last.low,
+    };
+  } catch { return q; }
 }
 
 const CACHE_DIR = path.resolve(process.env.OPTUP_DATA_DIR ?? path.resolve(process.cwd(), 'data'), 'cache');

@@ -17,6 +17,8 @@ export interface DB {
   importPresets: Record<string, unknown>;
   /** Chart presets: indicator groups, layout templates and per-indicator defaults. */
   presets: Record<string, unknown>;
+  /** Custom symbol groups, keyed by id (charted as @ID). */
+  groups: Record<string, unknown>;
 }
 
 export const DATA_DIR = process.env.OPTUP_DATA_DIR ?? path.resolve(process.cwd(), 'data');
@@ -36,6 +38,7 @@ function empty(): DB {
     watchlists: { Default: ['SPY', 'QQQ', 'AAPL', 'MSFT', 'NVDA', 'TLT'] },
     importPresets: {},
     presets: {},
+    groups: {},
   };
 }
 

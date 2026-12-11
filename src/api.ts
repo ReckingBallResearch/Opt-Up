@@ -3,7 +3,7 @@ import type { TaxProfile } from '../shared/tax/compute';
 
 export interface Quote {
   symbol: string; price: number; prevClose?: number; change?: number; changePct?: number; bid?: number; ask?: number;
-  volume?: number; time?: number; ageSec?: number; name?: string; source: string; freshness: string;
+  volume?: number; open?: number; dayHigh?: number; dayLow?: number; high52?: number; low52?: number; time?: number; ageSec?: number; name?: string; source: string; freshness: string;
 }
 export interface Candle { time: number; open: number; high: number; low: number; close: number; volume: number }
 export interface UserHistoryInfo { symbol: string; prefer: 'mine' | 'provider'; updatedAt: string; note?: string; intervals: { interval: string; count: number; from?: number; to?: number }[] }
@@ -23,6 +23,7 @@ export interface AppState {
   watchlists: Record<string, string[]>;
   importPresets: Record<string, unknown>;
   presets: Record<string, unknown>;
+  groups: Record<string, unknown>;
 }
 
 async function req<T>(method: string, url: string, body?: unknown): Promise<T> {
@@ -41,8 +42,8 @@ export const api = {
   saveInstrument: (i: Instrument) => req<Instrument>('PUT', `/api/instruments/${encodeURIComponent(i.symbol)}`, i),
   deleteInstrument: (s: string) => req('DELETE', `/api/instruments/${encodeURIComponent(s)}`),
   saveSettings: (s: Omit<Partial<AppSettings>, 'providerKeys'> & { providerKeys?: Record<string, string | null> }) => req<AppSettings>('PUT', '/api/settings', s),
-  put: (coll: 'taxProfiles' | 'layouts' | 'watchlists' | 'importPresets' | 'presets', key: string, v: unknown) => req('PUT', `/api/${coll}/${encodeURIComponent(key)}`, v),
-  del: (coll: 'taxProfiles' | 'layouts' | 'watchlists' | 'importPresets' | 'presets', key: string) => req('DELETE', `/api/${coll}/${encodeURIComponent(key)}`),
+  put: (coll: 'taxProfiles' | 'layouts' | 'watchlists' | 'importPresets' | 'presets' | 'groups', key: string, v: unknown) => req('PUT', `/api/${coll}/${encodeURIComponent(key)}`, v),
+  del: (coll: 'taxProfiles' | 'layouts' | 'watchlists' | 'importPresets' | 'presets' | 'groups', key: string) => req('DELETE', `/api/${coll}/${encodeURIComponent(key)}`),
   importAll: (data: unknown) => req<{ ok: boolean; txns: number }>('POST', '/api/import', data),
   backups: () => req<{ name: string; size: number }[]>('GET', '/api/backups'),
   backupNow: () => req<{ name: string }>('POST', '/api/backups'),

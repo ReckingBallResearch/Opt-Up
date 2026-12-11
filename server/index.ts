@@ -8,6 +8,8 @@ import { P } from './market/index';
 import type { Account, Instrument, Txn } from '../shared/types';
 import { normalizeSymbol } from '../shared/instruments';
 import { isValidDate } from '../shared/dates';
+import { groupHistory, groupQuoteFor } from './groups';
+import { isGroupSymbol } from '../shared/groups';
 import { withUserHistory, listUserHistory, getUserHistory, putUserHistory, deleteUserHistory, exportUserHistory, importUserHistory } from './userHistory';
 
 const app = express();
@@ -126,7 +128,7 @@ app.put('/api/settings', wrap((req) => {
   return publicState().settings;
 }));
 
-for (const coll of ['taxProfiles', 'layouts', 'watchlists', 'importPresets', 'presets'] as const) {
+for (const coll of ['taxProfiles', 'layouts', 'watchlists', 'importPresets', 'presets', 'groups'] as const) {
   app.put(`/api/${coll}/:key`, wrap((req) => {
     const db = load();
     (db[coll] as Record<string, unknown>)[req.params.key] = req.body;
@@ -163,13 +165,18 @@ app.post('/api/backups/restore/:name', wrap((req) => { restoreBackup(req.params.
 // ------------------------------------------------------------------ market data
 
 app.get('/api/quotes', wrap(async (req) => {
-  const symbols = String(req.query.symbols ?? '').split(',').map((s) => s.trim()).filter(Boolean).slice(0, 200);
-  return M.getQuotes(symbols, keys());
+  const symbols = String(req.query.symbols ?? '').split(',').map((s) => s.trim()).filter(Boolean).slice(0, 400);
+  const out = await M.getQuotes(symbols.filter((s) => !isGroupSymbol(s)), keys());
+  await Promise.all(symbols.filter(isGroupSymbol).map(async (s) => {
+    try { out[s] = await groupQuoteFor(s, keys()); } catch (e) { out[s] = { error: (e as Error).message }; }
+  }));
+  return out;
 }));
 app.get('/api/history', wrap(async (req) => {
   const symbol = String(req.query.symbol);
   const range = String(req.query.range ?? '1y');
   const interval = String(req.query.interval ?? '1d');
+  if (isGroupSymbol(symbol)) return groupHistory(symbol, range, interval, keys());
   let h = null;
   let err: Error | null = null;
   try { h = await M.getHistory(symbol, range, interval, keys()); } catch (e) { err = e as Error; }

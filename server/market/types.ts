@@ -7,6 +7,13 @@ export interface Quote {
   bid?: number;
   ask?: number;
   volume?: number;
+  open?: number;
+  /** Latest session's high and low. */
+  dayHigh?: number;
+  dayLow?: number;
+  /** 52-week high and low. */
+  high52?: number;
+  low52?: number;
   /** Epoch ms of the last trade/quote reported by the source. */
   time?: number;
   /** Seconds between `time` and when we received it. */
