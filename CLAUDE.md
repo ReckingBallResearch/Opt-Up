@@ -9,7 +9,7 @@ Personal investment tracker for stocks, options and bonds, with federal and Cali
 - Navigation: Dashboard, Positions and Charts are the main pillars; Transactions sits under Positions; bond analytics are the Bonds tab of Positions (`#/bonds` redirects there).
 - Uploaded price history: `shared/history.ts` parses CSV/JSON and tab text from `src/charts/fileText.ts` (spreadsheets via SheetJS, PDFs via pdf.js) and resamples/merges bars; `server/userHistory.ts` keeps one file per symbol in `<data>/history` and merges it into `/api/history`.
 
-This repo is the source of truth. Edit here, commit, and get the change onto `main`. Then, on the Mac, run `git pull && bash install.sh`.
+This repo is the source of truth. Edit here, commit, and get the change onto `main`. A merge to `main` runs `.github/workflows/mac-app.yml`, which publishes ready-made Mac apps (arm64 and x64 DMGs, signed ad hoc) on the repo's Releases page; the owner installs from there by download and drag, without Terminal. `install.sh` (`git pull && bash install.sh`) remains the local alternative.
 
 ## Where it runs
 - **Mac app (Electron).** `desktop/main.mjs` loads `desktop/server.mjs`, which `scripts/bundle-server.mjs` builds from `server/index.ts` with esbuild. The server runs on 127.0.0.1:5180, or another free port if that one is taken, and the UI opens in a window. Data lives in `~/Library/Application Support/Opt-Up/data`. `install.sh` builds the app with electron-builder (output in `release/`), copies it to /Applications and signs it ad hoc. Electron 45 needs macOS 13 or newer and runs Node 24.

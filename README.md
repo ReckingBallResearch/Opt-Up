@@ -8,7 +8,11 @@ All data stays in `data/opt-up.json` on your machine. Nothing is uploaded except
 
 ## Mac app
 
-Opt-Up installs like any other app in /Applications. It needs macOS 13 (Ventura) or newer. In Terminal:
+Opt-Up installs like any other app in /Applications. It needs macOS 13 (Ventura) or newer.
+
+**Without Terminal (recommended):** open this repository's **Releases** page on GitHub and download the newest `.dmg`: `arm64` for Apple silicon (M1 or later), `x64` for Intel. Open it and drag Opt-Up into Applications. The first time, macOS blocks it because it isn't from a registered developer: open it once, then click **Open Anyway** in System Settings → Privacy & Security. Every merge to `main` publishes a new build there; to update, download and drag again. Your data is kept.
+
+**Or build it yourself in Terminal:**
 
 ```bash
 git clone https://github.com/ReckingBallResearch/Opt-Up.git
