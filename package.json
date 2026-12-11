@@ -54,6 +54,7 @@
     },
     "files": [
       "desktop/main.mjs",
+      "desktop/updater.mjs",
       "desktop/server.mjs",
       "dist/**/*",
       "package.json"

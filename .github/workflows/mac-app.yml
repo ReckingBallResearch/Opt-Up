@@ -1,5 +1,6 @@
 # Builds the Mac app on GitHub. A merge to main publishes it on the repo's Releases page as Opt-Up-<version>-arm64.dmg
-# (Apple silicon) and -x64.dmg (Intel); pull requests only build it, as a check and a downloadable artifact.
+# (Apple silicon) and -x64.dmg (Intel), plus matching .zip files that installed apps download to update themselves
+# (desktop/updater.mjs). Pull requests only build it, as a check and a downloadable artifact.
 name: Mac app
 
 on:
@@ -40,10 +41,12 @@ jobs:
           # sign pull-request builds too, so this check tests what a release ships
           CSC_FOR_PULL_REQUEST: 'true'
         run: |
+          # each build gets a higher version, which is how installed apps know an update exists
+          npm version --no-git-tag-version --allow-same-version "0.1.${{ github.run_number }}"
           npx vite build
           node scripts/bundle-server.mjs
           # "-" signs ad hoc: macOS then offers "Open Anyway" instead of calling the download damaged
-          npx electron-builder --mac dmg --arm64 --x64 -c.mac.identity=- '-c.mac.artifactName=${productName}-${version}-${arch}.${ext}' --publish never
+          npx electron-builder --mac dmg zip --arm64 --x64 -c.mac.identity=- '-c.mac.artifactName=${productName}-${version}-${arch}.${ext}' --publish never
           ls -la release
 
       - name: Verify signatures
@@ -53,7 +56,7 @@ jobs:
             codesign --verify --deep --strict --verbose=2 "$app"
             codesign -dv "$app" 2>&1 | grep -E 'Signature|Identifier'
           done
-          ls release/*-arm64.dmg release/*-x64.dmg
+          ls release/*-arm64.dmg release/*-x64.dmg release/*-arm64.zip release/*-x64.zip
 
       - name: Keep the build (pull requests)
         if: github.event_name == 'pull_request'
@@ -67,14 +70,18 @@ jobs:
         if: github.event_name != 'pull_request'
         uses: softprops/action-gh-release@v2
         with:
-          tag_name: build-${{ github.run_number }}
-          name: Opt-Up build ${{ github.run_number }}
+          tag_name: v0.1.${{ github.run_number }}
+          name: Opt-Up 0.1.${{ github.run_number }}
           target_commitish: ${{ github.sha }}
           make_latest: true
-          files: release/*.dmg
+          files: |
+            release/*.dmg
+            release/*.zip
           body: |
             Built from ${{ github.sha }}.
 
-            **Install or update:** download the `arm64` file for an Apple silicon Mac (M1 or later) or `x64` for an Intel Mac, open it, and drag Opt-Up into Applications (replace the old one when asked). Your data stays where it is.
+            **Already installed?** Nothing to do. Opt-Up downloads this update by itself and installs it the next time you quit it.
+
+            **New install:** download the `.dmg`: `arm64` for an Apple silicon Mac (M1 or later) or `x64` for an Intel Mac. Open it, and drag Opt-Up into Applications. Your data stays where it is.
 
             **First time only:** macOS blocks apps that aren't from the App Store or a registered developer. Open Opt-Up once, then go to System Settings → Privacy & Security and click **Open Anyway**.
