@@ -37,12 +37,23 @@ jobs:
       - name: Build app
         env:
           CSC_IDENTITY_AUTO_DISCOVERY: 'false'
+          # sign pull-request builds too, so this check tests what a release ships
+          CSC_FOR_PULL_REQUEST: 'true'
         run: |
           npx vite build
           node scripts/bundle-server.mjs
           # "-" signs ad hoc: macOS then offers "Open Anyway" instead of calling the download damaged
-          npx electron-builder --mac dmg --arm64 --x64 -c.mac.identity=- --publish never
+          npx electron-builder --mac dmg --arm64 --x64 -c.mac.identity=- '-c.mac.artifactName=${productName}-${version}-${arch}.${ext}' --publish never
           ls -la release
+
+      - name: Verify signatures
+        run: |
+          for app in release/mac*/Opt-Up.app; do
+            echo "$app"
+            codesign --verify --deep --strict --verbose=2 "$app"
+            codesign -dv "$app" 2>&1 | grep -E 'Signature|Identifier'
+          done
+          ls release/*-arm64.dmg release/*-x64.dmg
 
       - name: Keep the build (pull requests)
         if: github.event_name == 'pull_request'
