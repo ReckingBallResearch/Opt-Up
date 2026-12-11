@@ -6,13 +6,14 @@ import { buildPositions, type Position } from '../../shared/analytics/portfolio'
 import { describeInstrument, multiplierOf, resolveInstrument } from '../../shared/instruments';
 import { isLongTerm, longTermDate, daysBetween, yearOf } from '../../shared/dates';
 import type { Lot, Realized, WashEvent } from '../../shared/types';
-import { usd, sUsd, pct, usDate, cls } from '../format';
+import { usd, sUsd, sPct, pct, usDate, cls } from '../format';
+import { Bonds } from './Bonds';
 
-type Tab = 'positions' | 'lots' | 'closed' | 'wash';
+type Tab = 'positions' | 'lots' | 'closed' | 'wash' | 'bonds';
 
-export function Positions() {
+export function Positions({ params }: { params?: URLSearchParams }) {
   const { state, ledger, prices, asOf } = useStore();
-  const [tab, setTab] = useState<Tab>('positions');
+  const [tab, setTab] = useState<Tab>(() => (params?.get('tab') as Tab | null) ?? 'positions');
   const [acct, setAcct] = useState('');
   const [year, setYear] = useState(String(yearOf(asOf)));
   const [expanded, setExpanded] = useState<string | null>(null);
@@ -88,13 +89,25 @@ export function Positions() {
     { key: 'b', label: 'On broker 1099-B?', render: (w) => (w.permanent ? <span className="badge bad">permanent (IRA)</span> : w.brokerReportable ? <span className="badge good">yes</span> : <span className="badge warn">no — you adjust (code B)</span>) },
   ];
 
+  const sum = useMemo(() => {
+    let mv = 0, day = 0, unreal = 0, basis = 0;
+    for (const p of positions) {
+      if (p.marketValue === undefined) continue;
+      mv += p.marketValue; day += p.dayChange ?? 0; unreal += p.unrealized ?? 0; basis += p.side === 'long' ? p.basis : -p.basis;
+    }
+    return { mv, day, unreal, basis };
+  }, [positions]);
+  const hasBonds = positions.some((p) => p.inst.assetClass === 'bond');
+
   const tot = realized.filter((r) => r.taxable).reduce((a, r) => ({ st: a.st + (r.term === 'ST' ? r.gain : 0), lt: a.lt + (r.term === 'LT' ? r.gain : 0), s: a.s + (r.term === '1256' ? r.gain : 0), w: a.w + r.washDisallowed }), { st: 0, lt: 0, s: 0, w: 0 });
 
   return (
     <div>
       <div className="page-head">
-        <h1>Positions & tax lots</h1>
+        <h1>Positions</h1>
         <div className="spacer" />
+        <button className="btn primary" onClick={() => navigate('transactions', { add: '1' })}>+ Add transaction</button>
+        <button className="btn" onClick={() => navigate('transactions')}>Transactions</button>
         <select value={acct} onChange={(e) => setAcct(e.target.value)}>
           <option value="">All accounts</option>
           {state!.accounts.map((a) => <option key={a.id} value={a.id}>{a.name}</option>)}
@@ -106,7 +119,13 @@ export function Positions() {
           </select>
         )}
       </div>
-      <Tabs value={tab} onChange={setTab} tabs={[['positions', `Open positions (${positions.length})`], ['lots', `Open lots (${lots.length})`], ['closed', `Closed lots (${realized.length})`], ['wash', `Wash sales (${wash.length})`]]} />
+      <div className="grid g4" style={{ marginBottom: 12 }}>
+        <Stat label="Market value" value={usd(sum.mv, 0)} sub={`${positions.length} position${positions.length === 1 ? '' : 's'}`} />
+        <Stat label="Today" value={sUsd(sum.day, 0)} tone={sum.day} sub={sum.mv ? sPct(sum.day / (sum.mv - sum.day)) : undefined} />
+        <Stat label="Unrealized P&L" value={sUsd(sum.unreal, 0)} tone={sum.unreal} sub={sum.basis ? sPct(sum.unreal / sum.basis) : undefined} />
+        <Stat label="Cost basis" value={usd(sum.basis, 0)} />
+      </div>
+      <Tabs value={tab} onChange={setTab} tabs={[['positions', `Open positions (${positions.length})`], ['lots', `Open lots (${lots.length})`], ['closed', `Closed lots (${realized.length})`], ['wash', `Wash sales (${wash.length})`], ...((hasBonds || tab === 'bonds') ? [['bonds', 'Bonds'] as [Tab, string]] : [])]} />
 
       {tab === 'positions' && (
         <Card>
@@ -117,6 +136,7 @@ export function Positions() {
           })()}
         </Card>
       )}
+      {tab === 'bonds' && <Bonds />}
       {tab === 'lots' && <Card><DataTable rows={lots} cols={lotCols} rowKey={(l) => l.id} initialSort={['open', 'asc']} maxHeight={700} /></Card>}
       {tab === 'closed' && (
         <>

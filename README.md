@@ -8,7 +8,11 @@ All data stays in `data/opt-up.json` on your machine. Nothing is uploaded except
 
 ## Mac app
 
-Opt-Up installs like any other app in /Applications. It needs macOS 13 (Ventura) or newer. In Terminal:
+Opt-Up installs like any other app in /Applications. It needs macOS 13 (Ventura) or newer.
+
+**Without Terminal (recommended):** open this repository's **Releases** page on GitHub and download the newest `.dmg`: `arm64` for Apple silicon (M1 or later), `x64` for Intel. Open it and drag Opt-Up into Applications. The first time, macOS blocks it because it isn't from a registered developer: open it once, then click **Open Anyway** in System Settings → Privacy & Security. Every merge to `main` publishes a new build there, and the installed app updates itself: it checks Releases at start and every few hours, downloads a newer build in the background, and installs it when you quit (or right away if you click its notification). Your data is kept.
+
+**Or build it yourself in Terminal:**
 
 ```bash
 git clone https://github.com/ReckingBallResearch/Opt-Up.git
@@ -24,7 +28,7 @@ bash install.sh
 
 The installer sets up Node.js if you don't have it (it asks for your Mac password), builds the app, puts it in /Applications and opens it. The first build takes a few minutes. The app is signed on your own Mac, so macOS doesn't show the "unidentified developer" warning.
 
-This repository is private, so the first `git clone` asks for your GitHub username and a password. For the password, paste a [personal access token](https://docs.github.com/en/authentication/keeping-your-account-and-data-secure/managing-your-personal-access-tokens), not your GitHub password. A fine-grained token with read-only **Contents** access to this repository is enough. Git can save it in your macOS Keychain so you only enter it once ([GitHub: caching your credentials](https://docs.github.com/en/get-started/git-basics/caching-your-github-credentials-in-git)).
+If this repository is private, the first `git clone` asks for your GitHub username and a password. For the password, paste a [personal access token](https://docs.github.com/en/authentication/keeping-your-account-and-data-secure/managing-your-personal-access-tokens), not your GitHub password. A fine-grained token with read-only **Contents** access to this repository is enough. Git can save it in your macOS Keychain so you only enter it once ([GitHub: caching your credentials](https://docs.github.com/en/get-started/git-basics/caching-your-github-credentials-in-git)).
 
 **To update:** run `git pull`, then `bash install.sh` again, in the `Opt-Up` folder. Your data is kept.
 

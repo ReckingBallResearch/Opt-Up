@@ -4,6 +4,7 @@ import { app, BrowserWindow, dialog, shell } from 'electron';
 import net from 'node:net';
 import path from 'node:path';
 import { fileURLToPath, pathToFileURL } from 'node:url';
+import { startUpdater } from './updater.mjs';
 
 const here = path.dirname(fileURLToPath(import.meta.url));
 let win = null;
@@ -56,6 +57,7 @@ if (!app.requestSingleInstanceLock()) {
   app.whenReady()
     .then(startServer)
     .then(openWindow)
+    .then(startUpdater)
     .catch((e) => {
       dialog.showErrorBox('Opt-Up could not start', String(e?.stack ?? e));
       app.quit();

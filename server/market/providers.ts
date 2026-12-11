@@ -8,6 +8,8 @@ import { formatOcc, isOptionSymbol, parseOptionSymbol } from '../../shared/instr
 
 const YAHOO = 'https://query1.finance.yahoo.com';
 
+const pos = (v: unknown) => { const n = num(v); return n !== undefined && n > 0 ? n : undefined; };
+
 export function yahooSymbol(s: string): string {
   if (isOptionSymbol(s) || s.startsWith('^')) return s;
   return s.replace(/\./g, '-');
@@ -44,6 +46,8 @@ export async function yahooQuote(symbol: string): Promise<Quote> {
     symbol, price, prevClose: prev, change: prev !== undefined ? price - prev : undefined,
     changePct: prev ? (price / prev - 1) * 100 : undefined, time, ageSec,
     name: m.longName ?? m.shortName, currency: m.currency, exchange: m.exchangeName as string, source: 'yahoo',
+    // Yahoo reports 0 for fields it doesn't have (e.g. day range of yield indexes)
+    dayHigh: pos(m.regularMarketDayHigh), dayLow: pos(m.regularMarketDayLow), high52: pos(m.fiftyTwoWeekHigh), low52: pos(m.fiftyTwoWeekLow), volume: pos(m.regularMarketVolume),
     // Yahoo streams real-time prices for most US-listed stocks/ETFs; indexes and options are typically 15-min delayed.
     freshness: symbol.startsWith('^') || isOptionSymbol(symbol) ? 'delayed' : 'unknown',
   };
@@ -246,8 +250,8 @@ export async function massiveStatus(key: string) {
 // ---------------------------------------------------------------- Finnhub (API key, free tier real-time US quotes)
 
 export async function finnhubQuote(key: string, symbol: string): Promise<Quote> {
-  const j = await getJson<{ c: number; d: number; dp: number; pc: number; t: number }>('finnhub', `https://finnhub.io/api/v1/quote?symbol=${encodeURIComponent(symbol)}`, { 'X-Finnhub-Token': key });
+  const j = await getJson<{ c: number; d: number; dp: number; pc: number; t: number; h?: number; l?: number; o?: number }>('finnhub', `https://finnhub.io/api/v1/quote?symbol=${encodeURIComponent(symbol)}`, { 'X-Finnhub-Token': key });
   if (!j.c) throw new Error('finnhub: no price');
   const time = j.t * 1000;
-  return { symbol, price: j.c, change: j.d, changePct: j.dp, prevClose: j.pc, time, ageSec: (Date.now() - time) / 1000, source: 'finnhub', freshness: 'realtime' };
+  return { symbol, price: j.c, change: j.d, changePct: j.dp, prevClose: j.pc, open: j.o || undefined, dayHigh: j.h || undefined, dayLow: j.l || undefined, time, ageSec: (Date.now() - time) / 1000, source: 'finnhub', freshness: 'realtime' };
 }

@@ -29,9 +29,7 @@ const allowed = (range: string, interval: string) => {
 export function Charts({ params }: { params: URLSearchParams }) {
   const { state, ledger, quotes, watch, reload, patch } = useStore();
   const symbol = (params.get('symbol') ?? state!.settings.benchmark ?? 'SPY').toUpperCase();
-  const saved = state!.layouts[symbol] as ChartLayout | undefined;
-  const defaultSaved = state!.layouts._default as ChartLayout | undefined;
-  const [layout, setLayout] = useState<ChartLayout>(() => ({ ...DEFAULT_LAYOUT, ...(defaultSaved ?? {}), ...(saved ?? {}) }));
+  const [layout, setLayout] = useState<ChartLayout>(() => layoutFor(state!.layouts, symbol));
   const [input, setInput] = useState(symbol);
   const [suggest, setSuggest] = useState<{ symbol: string; name: string; type: string; exchange: string }[]>([]);
   const [cmp, setCmp] = useState('');
@@ -40,10 +38,11 @@ export function Charts({ params }: { params: URLSearchParams }) {
   const [editing, setEditing] = useState<string | null>(null);
   const [presetsOpen, setPresetsOpen] = useState(false);
   const [uploadOpen, setUploadOpen] = useState(false);
+  const [dropFile, setDropFile] = useState<File | null>(null);
+  const [dragging, setDragging] = useState(false);
   const [reloadKey, setReloadKey] = useState(0);
   const timer = useRef<ReturnType<typeof setTimeout>>();
   const pendingSave = useRef<(() => void) | null>(null);
-  const hasOwnLayout = !!state!.layouts[symbol];
   const presets = Object.values(state!.presets ?? {}) as ChartPreset[];
   const userDefault = (t: IndicatorType) => (state!.presets?.[`default:${t}`] as ChartPreset | undefined)?.indicators[0];
 
@@ -51,24 +50,37 @@ export function Charts({ params }: { params: URLSearchParams }) {
 
   useEffect(() => {
     setInput(symbol);
-    setLayout({ ...DEFAULT_LAYOUT, ...(state!.layouts._default as ChartLayout | undefined ?? {}), ...((state!.layouts[symbol] as ChartLayout | undefined) ?? {}) });
+    setLayout(layoutFor(state!.layouts, symbol));
     setDirty(false);
     watch([symbol]);
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [symbol]);
 
-  // Autosave drawings/indicators per symbol (debounced).
-  // Every change is tagged to this symbol: kept in local state at once (so switching symbols and back keeps it)
-  // and written to the data file shortly after.
+  // Indicators, chart type, interval and style are one shared set ("_global") applied to every symbol; only drawings
+  // and comparison symbols belong to a symbol. Kept in local state at once, written to the data file shortly after.
   const onLayout = useCallback((l: ChartLayout) => {
     setLayout(l);
     setDirty(true);
-    patch((s) => ({ ...s, layouts: { ...s.layouts, [symbol]: l } }));
+    const { drawings, compare, ...shared } = l;
+    let symPart: Record<string, unknown> = {};
+    patch((s) => {
+      symPart = { ...((s.layouts[symbol] as Record<string, unknown> | undefined) ?? {}), drawings, compare };
+      return { ...s, layouts: { ...s.layouts, _global: shared, [symbol]: symPart } };
+    });
     clearTimeout(timer.current);
-    const run = () => { pendingSave.current = null; api.put('layouts', symbol, l).then(() => setDirty(false)).catch(() => undefined); };
+    const run = () => {
+      pendingSave.current = null;
+      Promise.all([api.put('layouts', '_global', shared), api.put('layouts', symbol, symPart)]).then(() => setDirty(false)).catch(() => undefined);
+    };
     pendingSave.current = () => { clearTimeout(timer.current); run(); };
     timer.current = setTimeout(run, 600);
   }, [symbol, patch]);
+
+  // First visit after this change: fix the shared set so it no longer follows whichever symbol is open.
+  useEffect(() => {
+    if (!state!.layouts._global) { const { drawings: _d, compare: _c, ...shared } = layoutFor(state!.layouts, symbol); api.put('layouts', '_global', shared).catch(() => undefined); patch((s) => ({ ...s, layouts: { ...s.layouts, _global: shared } })); }
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, []);
 
   const savePreset = async (p: ChartPreset) => {
     await api.put('presets', p.id, p);
@@ -199,11 +211,10 @@ export function Charts({ params }: { params: URLSearchParams }) {
         <label className="check"><input type="checkbox" checked={layout.showTrades} onChange={(e) => onLayout({ ...layout, showTrades: e.target.checked })} />My trades</label>
         <label className="check"><input type="checkbox" checked={layout.showBasis} onChange={(e) => onLayout({ ...layout, showBasis: e.target.checked })} />Cost basis</label>
         <span style={{ flex: 1 }} />
-        <button className="btn sm" onClick={() => setUploadOpen(true)} title="Upload CSV/JSON price history for this or any symbol">⇪ Upload data</button>
+        <button className="btn sm" onClick={() => setUploadOpen(true)} title="Load price history from a spreadsheet, PDF, CSV or JSON (or drop the file on the chart)">⇪ Load history</button>
         <select value={height} onChange={(e) => { setHeight(Number(e.target.value)); localStorage.setItem('optup.chartHeight', e.target.value); }} aria-label="Chart height"><option value={420}>Compact</option><option value={560}>Normal</option><option value={640}>Large</option><option value={760}>Tall</option><option value={960}>Very tall</option></select>
-        <button className="btn sm ghost" title="Use this chart's indicators and settings for symbols that have none of their own" onClick={async () => { const d = { ...layout, drawings: [], compare: [] }; await api.put('layouts', '_default', d); patch((s) => ({ ...s, layouts: { ...s.layouts, _default: d } })); }}>Set as default</button>
-        <button className="btn sm ghost" title="Forget this symbol's own layout and go back to the default" onClick={async () => { clearTimeout(timer.current); pendingSave.current = null; await api.del('layouts', symbol); patch((s) => { const l = { ...s.layouts }; delete l[symbol]; return { ...s, layouts: l }; }); setLayout({ ...DEFAULT_LAYOUT, ...((state!.layouts._default as ChartLayout | undefined) ?? {}) }); setDirty(false); }}>Reset</button>
-        <span className="faint small" title={hasOwnLayout ? `Indicators, drawings and settings are saved to ${symbol}` : `Showing the default layout; any change is saved to ${symbol}`}>{dirty ? 'saving…' : hasOwnLayout ? `saved to ${symbol}` : 'default layout'}</span>
+        <button className="btn sm ghost" title="Put the indicators and chart settings back to the starting set (drawings are kept)" onClick={() => { if (confirm('Replace your indicators and chart settings (for all symbols) with the starting set? Saved presets are kept.')) onLayout({ ...DEFAULT_LAYOUT, drawings: layout.drawings, compare: layout.compare }); }}>Reset</button>
+        <span className="faint small" title="Indicators and chart settings apply to every symbol; drawings are saved per symbol">{dirty ? 'saving…' : 'saved · indicators apply to all symbols'}</span>
       </div>
       {(layout.indicators.length > 0 || layout.compare.length > 0) && (
         <div className="chips" style={{ padding: '6px', background: 'var(--surface-1)', borderLeft: '1px solid var(--border)', borderRight: '1px solid var(--border)' }}>
@@ -221,7 +232,15 @@ export function Charts({ params }: { params: URLSearchParams }) {
           ))}
         </div>
       )}
+      <div
+        style={{ position: 'relative' }}
+        onDragOver={(e) => { if (e.dataTransfer.types.includes('Files')) { e.preventDefault(); setDragging(true); } }}
+        onDragLeave={(e) => { if (e.currentTarget === e.target) setDragging(false); }}
+        onDrop={(e) => { e.preventDefault(); setDragging(false); const f = e.dataTransfer.files?.[0]; if (f) setDropFile(f); }}
+      >
+      {dragging && <div className="drop-hint" onDragLeave={() => setDragging(false)}>Drop to load price history for {symbol}</div>}
       <PriceChart symbol={symbol} layout={layout} onLayout={onLayout} trades={layout.showTrades ? trades : NO_TRADES} basis={layout.showBasis ? basis : undefined} height={height} reloadKey={reloadKey} onEditIndicator={setEditing} />
+      </div>
       {editingCfg && (
         <IndicatorDialog
           key={editingCfg.id}
@@ -233,7 +252,7 @@ export function Charts({ params }: { params: URLSearchParams }) {
           onResetDefault={() => deletePreset(`default:${editingCfg.type}`)}
         />
       )}
-      {uploadOpen && <HistoryUpload symbol={symbol} onClose={() => setUploadOpen(false)} onSaved={(s) => { if (s === symbol) setReloadKey((k) => k + 1); }} />}
+      {(uploadOpen || dropFile) && <HistoryUpload symbol={symbol} initialFile={dropFile ?? undefined} onClose={() => { setUploadOpen(false); setDropFile(null); }} onSaved={(s) => { if (s === symbol) setReloadKey((k) => k + 1); }} />}
 
       {held.length > 0 && (
         <div className="card" style={{ marginTop: 12 }}>
@@ -244,9 +263,20 @@ export function Charts({ params }: { params: URLSearchParams }) {
           </table>
         </div>
       )}
-      <div className="src" style={{ marginTop: 8 }}>Charts: TradingView Lightweight Charts™ (Apache-2.0). Price history from Yahoo Finance chart data (unofficial) with Massive daily bars as fallback, plus any history you upload; provider history is cached for 12 hours. Indicators, drawings and chart settings are saved per symbol.</div>
+      <div className="src" style={{ marginTop: 8 }}>Charts: TradingView Lightweight Charts™ (Apache-2.0). Price history from Yahoo Finance chart data (unofficial) with Massive daily bars as fallback, plus any history you upload; provider history is cached for 12 hours. Indicators and chart settings are one set used for every symbol; drawings are saved per symbol.</div>
     </div>
   );
 }
 
 const NO_TRADES: TradeMark[] = [];
+
+/** Shared indicator set + this symbol's drawings. Before the shared set existed, the symbol's own layout (or the old default) seeds it. */
+function layoutFor(layouts: Record<string, unknown>, symbol: string): ChartLayout {
+  const own = (layouts[symbol] as Partial<ChartLayout> | undefined) ?? {};
+  const shared = (layouts._global as Partial<ChartLayout> | undefined)
+    ?? (own.indicators?.length ? own : undefined)
+    ?? (layouts._default as Partial<ChartLayout> | undefined)
+    ?? {};
+  const { drawings: _d, compare: _c, ...rest } = shared;
+  return { ...DEFAULT_LAYOUT, ...rest, drawings: own.drawings ?? [], compare: own.compare ?? [] };
+}

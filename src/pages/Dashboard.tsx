@@ -1,23 +1,22 @@
-import { useEffect, useMemo, useState } from 'react';
+import { useMemo, useState } from 'react';
 import { ResponsiveContainer, BarChart, Bar, XAxis, YAxis, CartesianGrid, Tooltip, Cell, ReferenceLine } from 'recharts';
 import { useStore } from '../store';
 import { navigate } from '../App';
-import { Card, Stat, Seg, Alert, DataTable, Money, type Col } from '../components/ui';
+import { Card, Stat, Seg, Alert, Money } from '../components/ui';
 import { Donut, axis, grid, tip, compactUsd } from '../charts/rc';
-import { buildPositions, longTermSoon, harvestCandidates, type Position } from '../../shared/analytics/portfolio';
+import { buildPositions, longTermSoon, harvestCandidates } from '../../shared/analytics/portfolio';
 import { describeInstrument, resolveInstrument } from '../../shared/instruments';
 import { yearOf, daysBetween } from '../../shared/dates';
-import { usd, sUsd, sPct, pct, cls, usDate, freshText } from '../format';
-import { api } from '../api';
+import { usd, sUsd, sPct, cls, usDate } from '../format';
+import { Watchlist } from '../components/Watchlist';
+import { Groups } from '../components/Groups';
 
 const MONTHS = ['Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun', 'Jul', 'Aug', 'Sep', 'Oct', 'Nov', 'Dec'];
 
 export function Dashboard() {
-  const { state, ledger, prices, quotes, asOf, watch } = useStore();
+  const { state, ledger, prices, asOf } = useStore();
   const [alloc, setAlloc] = useState<'class' | 'symbol' | 'sector' | 'account'>('class');
   const year = yearOf(asOf);
-  const wl = state!.watchlists.Default ?? [];
-  useEffect(() => { watch(wl); }, [wl, watch]);
 
   const positions = useMemo(() => (ledger ? buildPositions(ledger, prices, state!.instruments, asOf) : []), [ledger, prices, state, asOf]);
   const totals = useMemo(() => {
@@ -67,19 +66,6 @@ export function Dashboard() {
   const harvest = useMemo(() => (ledger ? harvestCandidates(ledger, state!.txns, prices, state!.instruments, asOf, state!.accounts) : []), [ledger, prices, state, asOf]);
   const errors = (ledger?.warnings ?? []).filter((w) => w.level === 'error');
 
-  const [yields, setYields] = useState<{ label: string; yield: number; change?: number }[]>([]);
-  useEffect(() => { api.yields().then((y) => setYields(y.filter((x) => Number.isFinite(x.yield)))).catch(() => undefined); }, []);
-
-  const cols: Col<Position>[] = [
-    { key: 'sym', label: 'Position', render: (p) => <a onClick={(e) => { e.preventDefault(); navigate('charts', { symbol: p.inst.assetClass === 'option' ? p.inst.underlying ?? p.symbol : p.symbol }); }} href="#">{describeInstrument(p.inst)}</a>, sort: (p) => p.symbol },
-    { key: 'qty', label: 'Qty', num: true, render: (p) => `${p.side === 'short' ? '−' : ''}${p.qty.toLocaleString()}`, sort: (p) => p.qty },
-    { key: 'px', label: 'Price', num: true, render: (p) => usd(p.price), sort: (p) => p.price ?? 0 },
-    { key: 'day', label: 'Day', num: true, render: (p) => <Money v={p.dayChange} />, sort: (p) => p.dayChange ?? 0 },
-    { key: 'mv', label: 'Value', num: true, render: (p) => usd(p.marketValue), sort: (p) => p.marketValue ?? 0 },
-    { key: 'u', label: 'Unrealized', num: true, render: (p) => <Money v={p.unrealized} />, sort: (p) => p.unrealized ?? 0 },
-    { key: 'w', label: 'Weight', num: true, render: (p) => (p.marketValue !== undefined && totals.mv ? pct(p.marketValue / totals.mv, 1) : '—'), sort: (p) => p.marketValue ?? 0 },
-  ];
-
   if (!state!.txns.length) {
     return (
       <div>
@@ -89,7 +75,8 @@ export function Dashboard() {
           <Card title="2 · Enter or import trades">Add trades by hand (stocks, ETFs, options, Treasuries, munis, CDs) or import your broker's CSV export.<div className="row" style={{ marginTop: 10 }}><button className="btn primary" onClick={() => navigate('transactions', { add: '1' })}>Add transaction</button><button className="btn" onClick={() => navigate('transactions')}>Import CSV</button></div></Card>
           <Card title="3 · Add your income for taxes">Taxes → enter W-2 wages and withholding. Filing status defaults to Single (federal and California).<div style={{ marginTop: 10 }}><button className="btn" onClick={() => navigate('taxes')}>Open taxes</button></div></Card>
         </div>
-        <div style={{ marginTop: 12 }}><Watchlist symbols={wl} quotes={quotes} /></div>
+        <div style={{ marginTop: 12 }}><Watchlist positions={[]} /></div>
+        <div style={{ marginTop: 12 }}><Groups positions={[]} /></div>
       </div>
     );
   }
@@ -137,48 +124,12 @@ export function Dashboard() {
             {ltSoon.length > 0 && <div><b>Turning long-term soon (gains)</b>{ltSoon.slice(0, 5).map((x) => <div key={x.lot.id} className="row"><span>{x.lot.symbol}</span><span className="faint">{x.lot.qty} on {usDate(x.longTermDate)}</span><span style={{ flex: 1 }} /><Money v={x.unrealized} digits={0} /></div>)}<div className="faint">Selling before that date taxes the gain at ordinary rates.</div></div>}
             {harvest.length > 0 && <div><b>Tax-loss harvesting</b><div>{harvest.length} lot(s) with losses totalling <span className="neg">{sUsd(harvest.reduce((s, h) => s + h.unrealized, 0), 0)}</span>.</div><a href="#/optimize?tab=harvest">See candidates and wash-sale risk →</a></div>}
             {!expiring.length && !ltSoon.length && !harvest.length && <div className="faint">Nothing needs attention right now.</div>}
-            {yields.length > 0 && (<><div className="hr" /><b>Treasury yields</b><div className="kv">{yields.map((y) => <span key={y.label} style={{ display: 'contents' }}><span>{y.label}</span><span>{y.yield.toFixed(3)}%{y.change !== undefined && <span className={cls(y.change)}> {y.change >= 0 ? '+' : '−'}{Math.abs(y.change * 100).toFixed(1)}bp</span>}</span></span>)}</div></>)}
           </div>
         </Card>
       </div>
-      <div className="grid" style={{ gridTemplateColumns: 'minmax(0, 2.3fr) minmax(300px, 1fr)' }}>
-        <Card title="Positions" actions={<button className="btn sm" onClick={() => navigate('positions')}>Lots & details →</button>}>
-          <DataTable rows={positions} cols={cols} rowKey={(p) => p.key} initialSort={['mv', 'desc']} maxHeight={420} />
-        </Card>
-        <Watchlist symbols={wl} quotes={quotes} />
-      </div>
+      <Watchlist positions={positions} />
+      <div style={{ marginTop: 12 }}><Groups positions={positions} /></div>
     </div>
-  );
-}
-
-function Watchlist({ symbols, quotes }: { symbols: string[]; quotes: ReturnType<typeof useStore>['quotes'] }) {
-  const { state, reload } = useStore();
-  const [add, setAdd] = useState('');
-  const save = async (list: string[]) => { await api.put('watchlists', 'Default', list); await reload(); };
-  return (
-    <Card title="Watchlist">
-      <table className="t">
-        <thead><tr><th>Symbol</th><th className="num">Last</th><th className="num">Change</th><th></th></tr></thead>
-        <tbody>
-          {symbols.map((s) => {
-            const q = quotes[s];
-            return (
-              <tr key={s}>
-                <td><a href={`#/charts?symbol=${encodeURIComponent(s)}`}>{s}</a> {q && q.freshness !== 'realtime' && !(q.freshness === 'unknown' && (q.ageSec ?? 0) < 60) && freshText(q) && <span className="badge" title={`Source: ${q.source}`}>{freshText(q)}</span>}</td>
-                <td className="num">{usd(q?.price)}</td>
-                <td className={`num ${cls(q?.changePct)}`}>{q?.changePct !== undefined ? sPct(q.changePct / 100) : '—'}</td>
-                <td><button className="btn ghost sm" aria-label={`Remove ${s}`} onClick={() => save(symbols.filter((x) => x !== s))}>✕</button></td>
-              </tr>
-            );
-          })}
-        </tbody>
-      </table>
-      <form className="row" style={{ marginTop: 8 }} onSubmit={(e) => { e.preventDefault(); const s = add.trim().toUpperCase(); if (s && !symbols.includes(s)) save([...symbols, s]); setAdd(''); }}>
-        <input placeholder="Add symbol" value={add} onChange={(e) => setAdd(e.target.value)} style={{ flex: 1 }} />
-        <button className="btn sm">Add</button>
-      </form>
-      {state && <div className="src" style={{ marginTop: 6 }}>Quotes refresh every {state.settings.quoteRefreshSec ?? 30}s while this tab is visible.</div>}
-    </Card>
   );
 }
 

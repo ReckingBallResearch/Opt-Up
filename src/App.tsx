@@ -8,18 +8,17 @@ import { Options } from './pages/Options';
 import { Performance } from './pages/Performance';
 import { Forecast } from './pages/Forecast';
 import { Optimize } from './pages/Optimize';
-import { Bonds } from './pages/Bonds';
 import { Taxes } from './pages/Taxes';
 import { SettingsPage } from './pages/Settings';
 import { ago } from './format';
 
+// The first three are the main pillars; 'sub' pages sit under the pillar before them.
 const PAGES = [
   ['dashboard', 'Dashboard', '◧'],
+  ['positions', 'Positions', '▤'],
   ['transactions', 'Transactions', '≡'],
-  ['positions', 'Positions & lots', '▤'],
   ['charts', 'Charts', '⌇'],
   ['options', 'Options', '◇'],
-  ['bonds', 'Bonds & yields', '◎'],
   ['performance', 'Performance', '↗'],
   ['forecast', 'Forecast', '⋰'],
   ['optimize', 'Optimize', '⚖'],
@@ -37,6 +36,8 @@ export function useRoute(): [PageId, URLSearchParams] {
   const parse = (): [PageId, URLSearchParams] => {
     const h = location.hash.replace(/^#\/?/, '');
     const [p, q] = h.split('?');
+    // the old Bonds & yields page now lives in Positions
+    if (p === 'bonds') return ['positions', new URLSearchParams('tab=bonds')];
     const page = (PAGES.find((x) => x[0] === p)?.[0] ?? 'dashboard') as PageId;
     return [page, new URLSearchParams(q ?? '')];
   };
@@ -60,12 +61,16 @@ export function App() {
           <svg width="22" height="22" viewBox="0 0 32 32" aria-hidden><rect width="32" height="32" rx="7" fill="#232326" /><path d="M6 22 L13 14 L18 18 L26 8" stroke="#338ced" strokeWidth="3" fill="none" strokeLinecap="round" strokeLinejoin="round" /></svg>
           <div>Opt-Up<br /><small>stocks · options · bonds · tax</small></div>
         </div>
-        {PAGES.map(([id, label, icon], i) => (
-          <span key={id} style={{ display: 'contents' }}>
-            {(i === 3 || i === 6 || i === 9) && <div className="sep" />}
-            <button className={page === id ? 'active' : ''} onClick={() => navigate(id)}><span style={{ width: 16, textAlign: 'center' }}>{icon}</span>{label}</button>
-          </span>
-        ))}
+        {PAGES.map(([id, label, icon], i) => {
+          const pillar = id === 'dashboard' || id === 'positions' || id === 'charts';
+          const sub = id === 'transactions';
+          return (
+            <span key={id} style={{ display: 'contents' }}>
+              {(i === 4 || i === 8) && <div className="sep" />}
+              <button className={`${page === id ? 'active' : ''}${pillar ? ' pillar' : ''}${sub ? ' sub' : ''}`} onClick={() => navigate(id)}><span style={{ width: 16, textAlign: 'center' }}>{sub ? '↳' : icon}</span>{label}</button>
+            </span>
+          );
+        })}
         <div className="foot">
           {lastQuoteAt ? <>Quotes updated {ago(lastQuoteAt)}</> : 'Loading quotes…'}
           {nErr > 0 && <div className="neg">{nErr} symbol{nErr > 1 ? 's' : ''} without a quote</div>}
@@ -79,10 +84,9 @@ export function App() {
           <>
             {page === 'dashboard' && <Dashboard />}
             {page === 'transactions' && <Transactions params={params} />}
-            {page === 'positions' && <Positions />}
+            {page === 'positions' && <Positions params={params} />}
             {page === 'charts' && <Charts params={params} />}
             {page === 'options' && <Options params={params} />}
-            {page === 'bonds' && <Bonds />}
             {page === 'performance' && <Performance />}
             {page === 'forecast' && <Forecast />}
             {page === 'optimize' && <Optimize />}

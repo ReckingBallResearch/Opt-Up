@@ -12,6 +12,7 @@ import { usd, pct, num, usDate, SERIES } from '../format';
 
 const specOf = (p: Position): BondSpec | null => (p.inst.maturity ? { face: p.qty, couponRate: p.inst.couponRate ?? 0, freq: p.inst.couponRate ? p.inst.couponFreq ?? 2 : 0, maturity: p.inst.maturity } : null);
 
+/** Bond analytics; shown as the Bonds tab of Positions. */
 export function Bonds() {
   const { state, ledger, prices, asOf, reload } = useStore();
   const bonds = useMemo(() => (ledger ? buildPositions(ledger, prices, state!.instruments, asOf) : []).filter((p) => p.inst.assetClass === 'bond' && p.side === 'long'), [ledger, prices, state, asOf]);
@@ -62,10 +63,11 @@ export function Bonds() {
   const [yields, setYields] = useState<{ label: string; years: number; yield: number; change?: number }[]>([]);
   useEffect(() => { api.yields().then((y) => setYields(y.filter((x) => Number.isFinite(x.yield)))).catch(() => undefined); }, []);
 
-  const setPrice = async (p: Position) => {
-    const v = prompt(`Current price for ${describeInstrument(p.inst)} as % of par (e.g. 99.125):`, String(p.price ?? p.avgCost.toFixed(3)));
-    if (!v || !isFinite(Number(v))) return;
-    await api.saveInstrument({ ...p.inst, manualPrice: Number(v), manualPriceDate: asOf });
+  // window.prompt does not exist in the desktop app, so prices are typed in place
+  const setPrice = async (p: Position, v: string) => {
+    const n = Number(v);
+    if (!v.trim() || !isFinite(n) || n <= 0 || n === p.price) return;
+    await api.saveInstrument({ ...p.inst, manualPrice: n, manualPriceDate: asOf });
     await reload();
   };
 
@@ -75,7 +77,7 @@ export function Bonds() {
     { key: 'c', label: 'Coupon', num: true, render: (r) => `${num(r.p.inst.couponRate ?? 0, 3)}%`, sort: (r) => r.p.inst.couponRate ?? 0 },
     { key: 'm', label: 'Maturity', render: (r) => (r.p.inst.maturity ? `${usDate(r.p.inst.maturity)}` : '—'), sort: (r) => r.p.inst.maturity ?? '' },
     { key: 'cost', label: 'Cost', num: true, render: (r) => num(r.p.avgCost, 3), sort: (r) => r.p.avgCost },
-    { key: 'px', label: 'Price', num: true, render: (r) => <button className="btn ghost sm" title={r.p.inst.manualPriceDate ? `Manual price from ${usDate(r.p.inst.manualPriceDate)} — click to update` : 'Click to set a manual price'} onClick={() => setPrice(r.p)}>{num(r.px, 3)}{r.p.inst.manualPrice !== undefined ? ' ✎' : ''}</button>, sort: (r) => r.px },
+    { key: 'px', label: 'Price', num: true, render: (r) => <input key={`${r.p.key}|${r.px}`} type="number" step="any" defaultValue={Number(r.px.toFixed(4))} title={r.p.inst.manualPriceDate ? `Manual price from ${usDate(r.p.inst.manualPriceDate)}; type a new one and press Enter` : 'Type the broker’s price (% of par) and press Enter'} style={{ width: 90, textAlign: 'right' }} onBlur={(e) => setPrice(r.p, e.target.value)} onKeyDown={(e) => { if (e.key === 'Enter') (e.target as HTMLInputElement).blur(); }} />, sort: (r) => r.px },
     { key: 'ytm', label: 'YTM', num: true, title: 'Yield to maturity at the current price (T-bills: bond-equivalent yield)', render: (r) => (r.ytm !== undefined ? pct(r.ytm, 3) : '—'), sort: (r) => r.ytm ?? 0 },
     { key: 'cy', label: 'Cur. yld', num: true, render: (r) => (r.currentYield ? pct(r.currentYield, 2) : '—') },
     { key: 'dur', label: 'Mod. dur.', num: true, render: (r) => (r.dc ? num(r.dc.modified, 2) : '—'), sort: (r) => r.dc?.modified ?? 0 },
@@ -87,14 +89,13 @@ export function Bonds() {
 
   return (
     <div>
-      <div className="page-head"><h1>Bonds & yields</h1></div>
       <div className="grid g4" style={{ marginBottom: 12 }}>
         <Stat label="Face value" value={usd(totals.face, 0)} sub={`${rows.length} holding(s)`} />
         <Stat label="Market value" value={usd(totals.mv, 0)} />
         <Stat label="Weighted YTM" value={totals.mv ? pct(totals.ytm, 2) : '—'} sub={`Mod. duration ${num(totals.dur, 2)}`} />
         <Stat label="Annual coupon income" value={usd(totals.annual, 0)} sub="before tax; T-bill discount not included" />
       </div>
-      <Card title="Holdings" sub="Bonds rarely have a free live quote: click a price to enter the broker’s quote (% of par).">
+      <Card title="Bond holdings" sub="Bonds rarely have a free live quote: type the broker’s price (% of par) in the Price column.">
         <DataTable rows={rows} cols={cols} rowKey={(r) => r.p.key} initialSort={['m', 'asc']} empty={<>No bonds yet. Add a Treasury, T-bill, municipal, corporate bond or CD from Transactions → Add transaction → Bond.</>} />
       </Card>
       <div className="grid g2" style={{ marginTop: 12 }}>

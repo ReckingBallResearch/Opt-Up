@@ -4,10 +4,11 @@ import { Modal, Alert } from '../components/ui';
 import { api, type UserHistoryInfo } from '../api';
 import { parseHistory, INTERVALS, type ParsedHistory } from '../../shared/history';
 import { normalizeSymbol } from '../../shared/instruments';
+import { fileToText, HISTORY_ACCEPT } from './fileText';
 
 const d = (t?: number, intraday = false) => (t === undefined ? '—' : new Date(t * 1000).toISOString().slice(0, intraday ? 16 : 10).replace('T', ' '));
 
-export function HistoryUpload({ symbol, onClose, onSaved }: { symbol: string; onClose: () => void; onSaved: (symbol: string) => void }) {
+export function HistoryUpload({ symbol, initialFile, onClose, onSaved }: { symbol: string; initialFile?: File; onClose: () => void; onSaved: (symbol: string) => void }) {
   const [sym, setSym] = useState(symbol);
   const [tz, setTz] = useState('America/New_York');
   const [text, setText] = useState('');
@@ -22,6 +23,17 @@ export function HistoryUpload({ symbol, onClose, onSaved }: { symbol: string; on
 
   const loadList = () => api.userHistory().then(setList).catch(() => undefined);
   useEffect(() => { loadList(); }, []);
+  const readFile = async (f: File) => {
+    setFileName(f.name);
+    const m = /^([A-Z0-9.^=-]{1,12})[ _-]/.exec(f.name);
+    if (m && !/^(data|export|history|chart|prices|statement)$/i.test(m[1])) setSym(m[1].toUpperCase());
+    try {
+      const r = await fileToText(f);
+      setText(r.text);
+      setMsg(r.note ? { level: 'info', text: r.note } : null);
+    } catch (x) { setMsg({ level: 'error', text: `Could not read ${f.name}: ${(x as Error).message}` }); }
+  };
+  useEffect(() => { if (initialFile) readFile(initialFile); }, [initialFile]);
   useEffect(() => {
     if (!text) { setParsed(null); return; }
     const p = parseHistory(text, tz);
@@ -50,19 +62,15 @@ export function HistoryUpload({ symbol, onClose, onSaved }: { symbol: string; on
   return (
     <Modal title="Upload price history" onClose={onClose} width={760}>
       <p className="small muted" style={{ marginTop: 0 }}>
-        CSV or JSON with a date/time column and close (open, high, low and volume if you have them): Yahoo, TradingView, Nasdaq, Stooq and most broker exports work.
+        A spreadsheet (Excel, Numbers, Google Sheets export, ODS), CSV, PDF statement or JSON with a date/time column and close (open, high, low and volume if you have them). Yahoo, TradingView, Nasdaq, Stooq and most broker exports work; in PDFs and sheets, title rows above the table are skipped.
         Uploaded bars are kept on this machine and combined with live data on the chart; weekly and monthly views are built from daily uploads, and coarser intraday views from finer uploads.
       </p>
       <div className="row" style={{ gap: 8, flexWrap: 'wrap', marginBottom: 8 }}>
         <label className="small">Symbol <input value={sym} onChange={(e) => setSym(e.target.value.toUpperCase())} style={{ width: 110, fontWeight: 600 }} /></label>
-        <label className="btn">Choose file…<input type="file" accept=".csv,.txt,.tsv,.json,text/csv,application/json" style={{ display: 'none' }} onChange={async (e) => {
+        <label className="btn">Choose file…<input type="file" accept={HISTORY_ACCEPT} style={{ display: 'none' }} onChange={async (e) => {
           const f = e.target.files?.[0];
-          if (!f) return;
-          setFileName(f.name);
-          const m = /^([A-Z0-9.^=-]{1,12})[ _-]/i.exec(f.name);
-          if (m && sym === symbol && !/^(data|export|history|chart)$/i.test(m[1])) setSym(m[1].toUpperCase());
-          setText(await f.text());
           e.target.value = '';
+          if (f) readFile(f);
         }} /></label>
         <label className="small" title="Used only for date-times without a time zone. Date-only rows are daily bars.">Times are in <select value={tz} onChange={(e) => setTz(e.target.value)}>
           <option value="America/New_York">New York (US exchanges)</option><option value="America/Chicago">Chicago</option><option value="America/Los_Angeles">Los Angeles</option><option value="UTC">UTC</option><option value="Europe/London">London</option>

@@ -139,43 +139,57 @@ export function parseHistory(text: string, tz = 'America/New_York'): ParsedHisto
     return finish(rows, skipped, ['time', 'open', 'high', 'low', 'close', 'volume'], rows.length ? [] : ['No bars found in the JSON.']);
   }
   const lines = t.split(/\r?\n/).filter((l) => l.trim());
-  const first = lines[0];
-  const delim = [',', ';', '\t', '|'].map((d) => [d, first.split(d).length] as const).sort((a, b) => b[1] - a[1])[0][0];
-  const head = splitCsvLine(first, delim).map((h) => h.toLowerCase().replace(/[^a-z/ ]/g, '').trim());
-  const hasHeader = head.some((h) => /[a-z]/.test(h)) && !/^\d/.test(splitCsvLine(first, delim)[0]);
-  const find = (...names: (string | RegExp)[]) => {
-    for (const n of names) {
-      const i = head.findIndex((h) => (typeof n === 'string' ? h === n : n.test(h)));
-      if (i >= 0) return i;
-    }
-    return -1;
-  };
-  let iDate: number, iTime: number, iO: number, iH: number, iL: number, iC: number, iV: number;
-  if (hasHeader) {
-    iDate = find('date', 'datetime', 'date/time', 'timestamp', 'time', 'day', /date/, /time/);
-    iTime = head[iDate] === 'date' ? find('time') : -1;
-    iO = find('open', 'o', /^open/);
-    iH = find('high', 'h', /^high/);
-    iL = find('low', 'l', /^low/);
-    iC = find('close', 'close/last', 'last', 'c', 'price', /^close/, 'adj close');
-    iV = find('volume', 'vol', 'v', /volume/);
-  } else {
-    [iDate, iTime, iO, iH, iL, iC, iV] = [0, -1, 1, 2, 3, 4, 5];
-  }
+  const sample = lines.slice(0, 40);
+  // delimiter: the one that splits the most sample lines into 2+ cells
+  const delim = [',', ';', '\t', '|'].map((d) => [d, sample.filter((l) => splitCsvLine(l, d).length > 1).length * 1000 + sample.reduce((n, l) => n + l.split(d).length, 0)] as const).sort((x, y) => y[1] - x[1])[0][0];
+  const norm = (h: string) => h.toLowerCase().replace(/[^a-z/ ]/g, '').replace(/\s+/g, ' ').trim();
+  // header: the first line (titles and notes above it are skipped, as in PDF statements) naming a date and a close
+  const isDateName = (h: string) => /^(date|datetime|date\/time|timestamp|time|day)$/.test(h) || /date/.test(h);
+  const isCloseName = (h: string) => /^(close|close\/last|last|c|price|adj close|closing price|last price)$/.test(h) || /^close/.test(h);
+  const hi = sample.findIndex((l) => { const c = splitCsvLine(l, delim).map(norm); return c.some(isDateName) && c.some(isCloseName); });
   const errors: string[] = [];
-  if (iDate < 0) errors.push('No date or time column found.');
-  if (iC < 0) errors.push('No close column found.');
-  if (errors.length) return { candles: [], interval: '1d', skipped: 0, columns: head, errors };
   const rows: Bar[] = [];
   let skipped = 0;
-  for (const line of lines.slice(hasHeader ? 1 : 0)) {
-    const c = splitCsvLine(line, delim);
-    const ts = parseTime(iTime >= 0 ? `${c[iDate]} ${c[iTime]}` : c[iDate] ?? '', tz);
-    const b = cleanBar(ts, num(c[iO]), num(c[iH]), num(c[iL]), num(c[iC]), num(c[iV]));
+  if (hi >= 0) {
+    const head = splitCsvLine(lines[hi], delim).map(norm);
+    const find = (...names: (string | RegExp)[]) => {
+      for (const n of names) {
+        const i = head.findIndex((h) => (typeof n === 'string' ? h === n : n.test(h)));
+        if (i >= 0) return i;
+      }
+      return -1;
+    };
+    const iDate = find('date', 'datetime', 'date/time', 'timestamp', 'time', 'day', /date/, /time/);
+    const iTime = head[iDate] === 'date' ? find('time') : -1;
+    const iO = find('open', 'o', /^open/);
+    const iH = find('high', 'h', /^high/);
+    const iL = find('low', 'l', /^low/);
+    const iC = find('close', 'close/last', 'last', 'c', 'price', 'closing price', 'last price', /^close/, 'adj close');
+    const iV = find('volume', 'vol', 'v', /volume/);
+    for (const line of lines.slice(hi + 1)) {
+      const c = splitCsvLine(line, delim);
+      const ts = parseTime(iTime >= 0 ? `${c[iDate]} ${c[iTime]}` : c[iDate] ?? '', tz);
+      const b = cleanBar(ts, num(c[iO]), num(c[iH]), num(c[iL]), num(c[iC]), num(c[iV]));
+      if (b) rows.push(b); else skipped++;
+    }
+    const cols = [iDate, iTime, iO, iH, iL, iC, iV].filter((i) => i >= 0).map((i) => head[i]);
+    return finish(rows, skipped, cols, rows.length ? [] : ['No valid rows found under the header.']);
+  }
+  // No header: each row is a date (and maybe a time) followed by numbers. 4+ numbers are read as
+  // open, high, low, close (, volume); 1–2 numbers as close (, volume).
+  for (const line of lines) {
+    const c = splitCsvLine(line, delim).filter((x) => x !== '');
+    let ts = parseTime(c[0] ?? '', tz);
+    let k = 1;
+    if (ts !== null && /^\d{1,2}:\d{2}/.test(c[1] ?? '')) { ts = parseTime(`${c[0]} ${c[1]}`, tz); k = 2; }
+    const n = c.slice(k).map(num).filter((x) => isFinite(x));
+    let b: Bar | null = null;
+    if (n.length >= 4) b = cleanBar(ts, n[0], n[1], n[2], n[3], n[4] ?? NaN);
+    else if (n.length >= 1) b = cleanBar(ts, NaN, NaN, NaN, n[0], n[1] ?? NaN);
     if (b) rows.push(b); else skipped++;
   }
-  const cols = [iDate, iTime, iO, iH, iL, iC, iV].filter((i) => i >= 0).map((i) => (hasHeader ? head[i] : `column ${i + 1}`));
-  return finish(rows, skipped, cols, rows.length ? [] : ['No valid rows found.']);
+  if (!rows.length) errors.push('No header with a date and close column, and no rows that start with a date.');
+  return finish(rows, skipped, ['date', 'open', 'high', 'low', 'close', 'volume'], errors);
 }
 
 /** Start of the bar period that contains t (UTC; weeks start Monday). */
